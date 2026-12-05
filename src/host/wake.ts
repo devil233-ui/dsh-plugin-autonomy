@@ -10,6 +10,7 @@
  *     the model's own claim, so a silent turn is recorded as silent.
  */
 
+import { describeWakeModel, type WakeModelPick } from '../core/model.js';
 import { createFramingMessage, type WakeTrigger } from './framing.js';
 import { observeTurn, type TurnObservation } from './observer.js';
 import { sessionLogOf, type AgentsFacade, type LiveAgent } from './types.js';
@@ -47,6 +48,11 @@ export interface WakeDeps {
    * `prompt variable "{{model}}" has no value`。
    */
   sessionController?: () => SessionControllerLike | undefined;
+  /**
+   * 这一轮用哪个模型：`provider/model`（＋可选推理强度）。undefined＝跟随宿主默认。
+   * 只在唤醒这一轮生效，不写回会话，也不改别处。
+   */
+  wakeModel?: () => WakeModelPick | undefined;
   timeZone: string;
   /** Where autonomy_say may send this turn; read fresh so a panel edit applies at once. */
   speakTargets?: () => readonly string[];
@@ -64,6 +70,8 @@ export interface WakeDeps {
 /** 只需要恢复会话这一件事，别把宿主内部类型引进插件。 */
 export interface SessionControllerLike {
   resolveAgent(sessionId: string): Promise<unknown>;
+  /** 会话级模型选择：只作用于下一次请求，宿主会在装配时消费掉。 */
+  selectForNextRequest?(agent: unknown, selection: WakeModelPick): void;
 }
 
 const DEFAULT_MAX_TURN_MS = 15 * 60 * 1000;
@@ -138,6 +146,24 @@ export class WakeDriver {
     }
   }
 
+  /** 只作用于这一轮；控制器不在或选择被拒时留一条 warn，照旧用宿主默认。 */
+  #applyModel(agent: LiveAgent): void {
+    const pick = this.#deps.wakeModel?.();
+    if (pick === undefined) return;
+    const controller = this.#deps.sessionController?.();
+    if (controller === undefined || typeof controller.selectForNextRequest !== 'function') {
+      this.#deps.logger.warn(`wake model ${describeWakeModel(pick)} ignored: sessionController has no selectForNextRequest`);
+      return;
+    }
+    try {
+      controller.selectForNextRequest(agent, pick);
+    } catch (error) {
+      this.#deps.logger.warn(
+        `wake model ${describeWakeModel(pick)} rejected: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   /**
    * Never throws: an unhandled rejection inside a wake takes the whole host down
    * (DSH exits on uncaught exceptions), and a failed wake is a recorded outcome,
@@ -166,6 +192,8 @@ export class WakeDriver {
     if (agent.session === undefined || agent.session === null) {
       return { status: 'error', sessionId: request.sessionId, error: 'resolved agent has no session log' };
     }
+    // 这一轮要不要换模型：宿主默认模型是全局的，不显式指定就会跟着别处走。
+    this.#applyModel(agent);
     const startIndex = agent.session.seq;
     const message = createFramingMessage({
       runId: request.runId,

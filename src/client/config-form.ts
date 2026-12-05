@@ -56,6 +56,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
       { key: 'wakeWorkspace', label: '房间所在工作区', hint: '工作区 id 或绝对路径（例如 /srv/agent-workspace）；留空=宿主默认', kind: 'text' },
       { key: 'wakeTitle', label: '房间标题', hint: '新建房间时用这个名字；留空=「自主意识 · 她的房间」', kind: 'text' },
       { key: 'wakePreset', label: '唤醒预设', hint: '建房间时用的 agent preset id（例如 aurabot-private-long）；留空=宿主默认 standard。已有房间换不了档，改了要重按「建一个她的会话」', kind: 'text' },
+      { key: 'wakeModel', label: '唤醒模型（provider/model）', hint: '这一轮用哪个模型，例如 wb/cn:deepseek-v4.1-flash；留空=跟随宿主默认（会跟着别处改的默认模型走）。模型 id 可以带冒号，只按第一个 / 切', kind: 'text' },
+      { key: 'wakeReasoningEffort', label: '唤醒思考强度', hint: '例如 max / high / medium / low；留空=模型自己的默认', kind: 'text' },
       { key: 'sessions', label: '目标会话（落点为空时才用）', hint: '填了 = 只醒这几条；这栏也空 = 全部根会话（含 QQ 聊天，会打扰对话）', kind: 'list' },
     ],
   },

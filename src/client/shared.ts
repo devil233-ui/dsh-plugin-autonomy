@@ -37,6 +37,8 @@ export interface ConfigView {
   wakeWorkspace: string;
   wakeTitle: string;
   wakePreset: string;
+  wakeModel: string;
+  wakeReasoningEffort: string;
   speakTargets: string[];
   speakCooldownMinutes: number;
   scoreEnabled: boolean;

@@ -69,6 +69,10 @@ export interface AutonomyConfig {
    * 留空＝宿主默认（standard）。
    */
   wakePreset: string;
+  /** 唤醒这一轮用哪个模型：`provider/model`（模型 id 可带冒号）；留空＝宿主默认。 */
+  wakeModel: string;
+  /** 唤醒这一轮的推理强度（例如 max / high）；留空＝模型自己的默认。 */
+  wakeReasoningEffort: string;
   /**
    * The only chats `autonomy_say` may point at (`group:<id>` / `private:<qq>`).
    *
@@ -138,6 +142,8 @@ export const DEFAULT_CONFIG: AutonomyConfig = {
   wakeWorkspace: '',
   wakeTitle: '',
   wakePreset: '',
+  wakeModel: '',
+  wakeReasoningEffort: '',
   speakTargets: [],
   speakCooldownMinutes: 3,
   outboxTtlMinutes: 10,
@@ -225,6 +231,8 @@ export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CON
     wakeWorkspace: textOr(input.wakeWorkspace, base.wakeWorkspace),
     wakeTitle: textOr(input.wakeTitle, base.wakeTitle),
     wakePreset: textOr(input.wakePreset, base.wakePreset),
+    wakeModel: textOr(input.wakeModel, base.wakeModel),
+    wakeReasoningEffort: textOr(input.wakeReasoningEffort, base.wakeReasoningEffort),
     speakTargets: stringArrayOr(input.speakTargets, base.speakTargets),
     speakCooldownMinutes: Math.round(numberOr(input.speakCooldownMinutes, base.speakCooldownMinutes, 0, 120)),
     outboxTtlMinutes: Math.round(numberOr(input.outboxTtlMinutes, base.outboxTtlMinutes, 0, 240)),

@@ -25,6 +25,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 
 import { markOutbox, pendingItems, sweepExpired } from '../core/outbox.js';
+import { parseWakeModel } from '../core/model.js';
 import { describeWakeRoom, wakeRoomRequest, wakeRoomTitle } from '../core/workspace.js';
 import { interjectionDenied, parseSpeakEvents, speakDenied } from '../core/speak.js';
 import { loadConfig, saveConfig, type AutonomyConfig } from './settings.js';
@@ -74,6 +75,7 @@ export function apply(ctx: Context): void {
     agents: ctx.agents as unknown as AgentsFacade,
     timeZone,
     speakTargets: () => config.speakTargets,
+    wakeModel: () => parseWakeModel(config.wakeModel, config.wakeReasoningEffort),
     logger,
     // 冷会话按控制器恢复，才带得上预设与模型；取不到就退回裸 resume。
     sessionController: () => {

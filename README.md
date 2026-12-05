@@ -76,6 +76,8 @@ dsh plugin --profile web add "https://github.com/devil233-ui/dsh-plugin-autonomy
 | `wakeSession` | `""` | 唤醒落点；非空时只在这一个会话里掷骰、记账、记台账 |
 | `wakeWorkspace` / `wakeTitle` | `""` | 面板「建一个她的会话」时用的工作区与标题 |
 | `wakePreset` | `""` | 建房间时用的 agent preset id（例如 `aurabot-private-long`）；留空=宿主默认 `standard`。**已有房间换不了档**，改了要重按「建一个她的会话」再把落点指过去 |
+| `wakeModel` | `""` | 唤醒这一轮用哪个模型，写 `provider/model`（模型 id 可带冒号，如 `wb/cn:deepseek-v4.1-flash`）；留空＝跟随宿主默认模型 |
+| `wakeReasoningEffort` | `""` | 唤醒这一轮的推理强度（`max` / `high` / …）；留空＝模型自己的默认 |
 | `speakTargets` | `[]` | 除主人私聊之外允许说话的去处（`group:<群号>`）；空 = 只发主人 |
 | `speakCooldownMinutes` | `3` | 同一个聊天两次发言的最短间隔，`0` 关掉冷却 |
 | `outboxTtlMinutes` | `10` | 排队等对方安静的发言最多存多久，`0` = 只拒绝不排队 |
