@@ -21,19 +21,32 @@ const WORKSPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export interface WakeRoomRequest {
   readonly workspaceId?: string;
   readonly cwd?: string;
+  /** 建会话时用的 agent preset id；留空＝宿主默认（standard）。 */
+  readonly agentPreset?: string;
 }
 
-/** Turn the configured value into the create() argument. Empty means "host default". */
-export function wakeRoomRequest(raw: string): WakeRoomRequest {
+/**
+ * Turn the configured values into the create() argument.
+ *
+ * `wakePreset` 只在 create() 时有效：宿主恢复会话用的是会话头里存的那个
+ * `agentPreset`，已有房间换不了档，只能新建房间再把落点指过去。
+ * Empty means "host default".
+ */
+export function wakeRoomRequest(raw: string, preset = ''): WakeRoomRequest {
   const value = raw.trim();
-  if (value === '') return {};
-  if (WORKSPACE_ID.test(value)) return { workspaceId: value };
-  return { cwd: value };
+  const wanted = preset.trim();
+  const request: WakeRoomRequest =
+    value === '' ? {} : WORKSPACE_ID.test(value) ? { workspaceId: value } : { cwd: value };
+  return wanted === '' ? request : { ...request, agentPreset: wanted };
 }
 
 /** Read back what a create() request asked for, for logs and error messages. */
 export function describeWakeRoom(request: WakeRoomRequest): string {
-  if (request.workspaceId !== undefined) return `workspace ${request.workspaceId.slice(0, 8)}`;
-  if (request.cwd !== undefined) return request.cwd;
-  return 'the host default workspace';
+  const where =
+    request.workspaceId !== undefined
+      ? `workspace ${request.workspaceId.slice(0, 8)}`
+      : request.cwd !== undefined
+        ? request.cwd
+        : 'the host default workspace';
+  return request.agentPreset === undefined ? where : `${where}, preset ${request.agentPreset}`;
 }

@@ -28,3 +28,22 @@ test('workspace: 绝对路径当 cwd 传', () => {
 test('workspace: 房间标题固定，不留未命名', () => {
   assert.equal(WAKE_ROOM_TITLE, '自主意识 · 她的房间');
 });
+
+test('workspace: 预设只非空时才带上，且不改工作区形状', () => {
+  assert.deepEqual(wakeRoomRequest('/root/鱼', ''), { cwd: '/root/鱼' });
+  assert.deepEqual(wakeRoomRequest('/root/鱼', '   '), { cwd: '/root/鱼' });
+  assert.deepEqual(wakeRoomRequest('/root/鱼', 'aurabot-private-long'), {
+    cwd: '/root/鱼',
+    agentPreset: 'aurabot-private-long',
+  });
+  const id = '0a376a7f-8788-4b65-8e67-fdcd1c9a701f';
+  assert.deepEqual(wakeRoomRequest(id, 'aurabot-private-long'), {
+    workspaceId: id,
+    agentPreset: 'aurabot-private-long',
+  });
+  assert.deepEqual(wakeRoomRequest('', 'aurabot-private-long'), { agentPreset: 'aurabot-private-long' });
+  assert.equal(
+    describeWakeRoom(wakeRoomRequest('/root/鱼', 'aurabot-private-long')),
+    '/root/鱼, preset aurabot-private-long',
+  );
+});

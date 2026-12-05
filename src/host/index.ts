@@ -156,7 +156,7 @@ export function apply(ctx: Context): void {
       if (controller === undefined || typeof controller.create !== 'function') {
         throw new Error('宿主的会话控制器不可用，无法新建会话');
       }
-      const request = wakeRoomRequest(config.wakeWorkspace);
+      const request = wakeRoomRequest(config.wakeWorkspace, config.wakePreset);
       const created = await controller.create({ ...request });
       const sessionId = String(created.sessionId);
       // create() 不会给标题：不取名的话面板里就是一条「未命名」。

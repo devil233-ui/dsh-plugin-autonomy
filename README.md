@@ -75,6 +75,7 @@ dsh plugin --profile web add "https://github.com/devil233-ui/dsh-plugin-autonomy
 | --- | --- | --- |
 | `wakeSession` | `""` | 唤醒落点；非空时只在这一个会话里掷骰、记账、记台账 |
 | `wakeWorkspace` / `wakeTitle` | `""` | 面板「建一个她的会话」时用的工作区与标题 |
+| `wakePreset` | `""` | 建房间时用的 agent preset id（例如 `aurabot-private-long`）；留空=宿主默认 `standard`。**已有房间换不了档**，改了要重按「建一个她的会话」再把落点指过去 |
 | `speakTargets` | `[]` | 除主人私聊之外允许说话的去处（`group:<群号>`）；空 = 只发主人 |
 | `speakCooldownMinutes` | `3` | 同一个聊天两次发言的最短间隔，`0` 关掉冷却 |
 | `outboxTtlMinutes` | `10` | 排队等对方安静的发言最多存多久，`0` = 只拒绝不排队 |
@@ -185,7 +186,7 @@ node scripts/sync-diary-wishes.mjs \
 
 - 去重：归一化（全角转半角、去空白与标点）后一方包含另一方即算同一件事，开着的和已收尾的台账都参与比对。
 - 写入走面板接口 `POST /api/dsh-autonomy/action?session=<wakeSession>`，body `{type:'intent-create', text, kind:'thought'}`——不直接改 `state.json`，免得被宿主内存态覆盖。
-- 定时示例（crontab，参数照上面那三样写全）：`45 23 * * * AUTONOMY_URL=http://127.0.0.1:3301 /usr/bin/node <repo>/scripts/sync-diary-wishes.mjs --session <wakeSession> --diary <index.json> >> /var/log/diary-wishes.log 2>&1`。
+- 定时示例（crontab，参数照上面那三样写全）：`59 23 * * * AUTONOMY_URL=http://127.0.0.1:3301 /usr/bin/node <repo>/scripts/sync-diary-wishes.mjs --session <wakeSession> --diary <index.json> >> /var/log/diary-wishes.log 2>&1`。时间要排在她写完日记之后（她的日记设定 23:55），否则会读到当天还没落盘的那一版。
 
 ## 数据
 
