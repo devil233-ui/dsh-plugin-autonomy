@@ -9,9 +9,10 @@
 import * as React from 'react';
 import type { ReactElement } from 'react';
 
+import { effortsFor, type ModelChoice } from '../core/model.js';
 import type { ConfigView } from './shared.js';
 
-type FieldKind = 'number' | 'text' | 'list' | 'bool' | 'select';
+type FieldKind = 'number' | 'text' | 'list' | 'bool' | 'select' | 'model' | 'effort';
 
 interface FieldSpec {
   key: keyof ConfigView;
@@ -56,8 +57,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
       { key: 'wakeWorkspace', label: '房间所在工作区', hint: '工作区 id 或绝对路径（例如 /srv/agent-workspace）；留空=宿主默认', kind: 'text' },
       { key: 'wakeTitle', label: '房间标题', hint: '新建房间时用这个名字；留空=「自主意识 · 她的房间」', kind: 'text' },
       { key: 'wakePreset', label: '唤醒预设', hint: '建房间时用的 agent preset id（例如 aurabot-private-long）；留空=宿主默认 standard。已有房间换不了档，改了要重按「建一个她的会话」', kind: 'text' },
-      { key: 'wakeModel', label: '唤醒模型（provider/model）', hint: '这一轮用哪个模型，例如 wb/cn:deepseek-v4.1-flash；留空=跟随宿主默认（会跟着别处改的默认模型走）。模型 id 可以带冒号，只按第一个 / 切', kind: 'text' },
-      { key: 'wakeReasoningEffort', label: '唤醒思考强度', hint: '例如 max / high / medium / low；留空=模型自己的默认', kind: 'text' },
+      { key: 'wakeModel', label: '唤醒模型', hint: '这一轮用哪个模型；留空=跟随宿主默认（会跟着别处改的默认模型走）。列表来自宿主的模型目录', kind: 'model' },
+      { key: 'wakeReasoningEffort', label: '唤醒思考强度', hint: '按选中的模型列它自己公布的档位；留空=模型自己的默认', kind: 'effort' },
       { key: 'sessions', label: '目标会话（落点为空时才用）', hint: '填了 = 只醒这几条；这栏也空 = 全部根会话（含 QQ 聊天，会打扰对话）', kind: 'list' },
     ],
   },
@@ -136,6 +137,8 @@ export function buildPatch(draft: Record<string, string>): Record<string, unknow
 
 export function ConfigForm(props: {
   config: ConfigView;
+  /** 模型目录：给了才把「唤醒模型 / 思考强度」渲染成下拉框。 */
+  models?: readonly ModelChoice[];
   disabled?: boolean;
   columns?: number;
   onSave: (patch: Record<string, unknown>) => Promise<void> | void;
@@ -175,6 +178,33 @@ export function ConfigForm(props: {
           }),
           React.createElement('span', {}, checked ? '开' : '关'),
         ),
+      );
+    }
+
+    if (spec.kind === 'model' || spec.kind === 'effort') {
+      const choices = props.models ?? [];
+      // 思考强度的候选跟着「当前选中的模型」走；还没选就退成全部模型的并集。
+      const selectedModel = draft['wakeModel'] === undefined
+        ? String(props.config.wakeModel ?? '')
+        : draft['wakeModel'];
+      const opening = spec.kind === 'model'
+        ? { value: '', label: choices.length === 0 ? '跟随宿主默认（没读到模型目录）' : '跟随宿主默认' }
+        : { value: '', label: '模型自己的默认' };
+      const listed = spec.kind === 'model'
+        ? choices.map((choice) => ({ value: choice.value, label: choice.label }))
+        : effortsFor(choices, selectedModel).map((effort) => ({ value: effort, label: effort }));
+      // 配置里存的值可能已经不在目录里（换了 provider / 模型下线）：照旧显示出来，别静默改成空。
+      const options = listed.some((option) => option.value === value) || value === ''
+        ? [opening, ...listed]
+        : [{ value, label: `${value}（不在当前目录）` }, opening, ...listed];
+      return React.createElement('label', { className: 'da-field', key },
+        React.createElement('span', { className: 'da-label' }, spec.label, spec.hint === undefined ? null : React.createElement('span', { className: 'da-hint' }, ` · ${spec.hint}`)),
+        React.createElement('select', {
+          className: 'da-select',
+          value,
+          disabled,
+          onChange: (event: { target: { value: string } }) => touch(key, event.target.value),
+        }, ...options.map((option) => React.createElement('option', { key: option.value, value: option.value }, option.label))),
       );
     }
 

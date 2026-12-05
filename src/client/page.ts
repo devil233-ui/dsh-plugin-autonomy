@@ -524,6 +524,7 @@ export function AutonomyPage(): ReactElement {
         ),
         React.createElement(ConfigForm, {
           config: snapshot.config,
+          models: snapshot.models ?? [],
           disabled: busy,
           onSave: async (patch: Record<string, unknown>) => {
             await act({ type: 'configure', patch });

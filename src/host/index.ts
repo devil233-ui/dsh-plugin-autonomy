@@ -26,6 +26,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 
 import { markOutbox, pendingItems, sweepExpired } from '../core/outbox.js';
 import { parseWakeModel } from '../core/model.js';
+import { ModelDirectory, type LlmLike } from './models.js';
 import { describeWakeRoom, wakeRoomRequest, wakeRoomTitle } from '../core/workspace.js';
 import { interjectionDenied, parseSpeakEvents, speakDenied } from '../core/speak.js';
 import { loadConfig, saveConfig, type AutonomyConfig } from './settings.js';
@@ -70,6 +71,15 @@ export function apply(ctx: Context): void {
   let config: AutonomyConfig = loadConfig(dataDir, logger);
 
   const state = new StateStore(dataDir, config.maxRuns, config.maxIntents);
+  // 面板下拉框用的模型目录；读不到只是少几项，不影响唤醒。
+  const modelDirectory = new ModelDirectory();
+  const llm = (): LlmLike | undefined => {
+    try {
+      return ctx.get('llm') as unknown as LlmLike | undefined;
+    } catch {
+      return undefined;
+    }
+  };
   let schedulerRef: Scheduler | undefined;
   const driver = new WakeDriver({
     agents: ctx.agents as unknown as AgentsFacade,
@@ -173,6 +183,8 @@ export function apply(ctx: Context): void {
       return sessionId;
     },
     log: (message: string) => logger.info(message),
+    listModels: () => modelDirectory.list(),
+    modelNotes: () => modelDirectory.notes(),
   });
   const disposePanel = installPanelRoutes(ctx, panel);
 
@@ -338,8 +350,19 @@ export function apply(ctx: Context): void {
 
   if (config.enabled) scheduler.start();
 
+  // 模型目录是只读素材：apply 时拉一次、五秒后再补一次（llm 服务可能比本插件起得晚），
+  // 之后十分钟刷一次。宿主里换了模型不用重启插件。
+  const refreshModels = (): void => {
+    void modelDirectory.refresh(llm());
+  };
+
   ctx.effect(() => {
+    refreshModels();
+    const retry = setTimeout(refreshModels, 5_000);
+    const timer = setInterval(refreshModels, 10 * 60 * 1000);
     return () => {
+      clearTimeout(retry);
+      clearInterval(timer);
       scheduler.stop();
       disposePanel?.();
     };

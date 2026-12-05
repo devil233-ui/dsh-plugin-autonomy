@@ -32,3 +32,33 @@ export function describeWakeModel(pick: WakeModelPick | undefined): string {
   if (pick === undefined) return 'host default';
   return `${pick.provider}/${pick.model}${pick.reasoningEffort === undefined ? '' : ` (${pick.reasoningEffort})`}`;
 }
+
+/** 面板下拉框的一条：`provider/model` 与它可选的思考强度。 */
+export interface ModelChoice {
+  /** 配置里存的值：`provider/model`。 */
+  value: string;
+  /** 下拉框里显示的文本。 */
+  label: string;
+  /** 这个模型公布的思考强度（可能为空：模型不暴露）。 */
+  efforts: string[];
+}
+
+/**
+ * 某个模型能用的思考强度；拿不到就退回全部模型的并集（宁可多给几档，
+ * 也别让人面对一只空下拉框）。
+ */
+export function effortsFor(choices: readonly ModelChoice[], value: string): string[] {
+  const hit = choices.find((choice) => choice.value === value);
+  if (hit !== undefined && hit.efforts.length > 0) return [...hit.efforts];
+  // 并集按常见档位从小到大排，认不出来的排在后面——顺序稳定，下拉框不会每轮换位置。
+  const rank = (effort: string): number => {
+    const index = EFFORT_ORDER.indexOf(effort);
+    return index === -1 ? EFFORT_ORDER.length : index;
+  };
+  const union = new Set<string>();
+  for (const choice of choices) for (const effort of choice.efforts) union.add(effort);
+  return [...union].sort((a, b) => rank(a) - rank(b));
+}
+
+/** 常见档位；不认识的名字排在它们之后。 */
+const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'max', 'extra-high'];

@@ -19,6 +19,10 @@ export interface AdaptiveView {
   distantMultiplier: number;
 }
 
+import type { ModelChoice } from '../core/model.js';
+
+export type { ModelChoice };
+
 export interface ConfigView {
   intervalMinutes: number;
   jitterRatio: number;
@@ -121,6 +125,8 @@ export interface Snapshot {
   outbox: OutboxRow[];
   /** 日记里许下的愿望：与台账并列，但不是待办。 */
   wishes: WishRow[];
+  /** 配置表单下拉框用的模型目录。 */
+  models: ModelChoice[];
 }
 
 export interface WishRow {

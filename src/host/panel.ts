@@ -9,6 +9,7 @@
 
 import type { Context } from '@deepseek-ai/cordis';
 
+import type { ModelChoice } from '../core/model.js';
 import type { OutboxItem } from '../core/outbox.js';
 import { formatLocalStamp } from '../core/schedule.js';
 import { createIntent, isOpen, settleIntent, type Intent } from '../core/intent.js';
@@ -81,6 +82,10 @@ export interface PanelSnapshot {
   outbox: OutboxItem[];
   /** 她日记里许下的愿望：与意图台账并列，但不是待办。 */
   wishes: Wish[];
+  /** 面板下拉框用的模型目录（`provider/model` + 可选思考强度）；读不到就是空。 */
+  models: ModelChoice[];
+  /** 模型目录的取数过程，排障用。 */
+  modelNotes: string[];
 }
 
 /** Filters the standalone page sends; every field is optional. */
@@ -192,6 +197,10 @@ export interface PanelServiceDeps {
   createWakeSession?: () => Promise<string>;
   /** 愿望（日记里许下的，不是待办）。缺省时面板不显示这一栏。 */
   wishes?: WishStore;
+  /** 模型目录：只给配置表单的下拉框用，读不到就当空。 */
+  listModels?: () => readonly ModelChoice[];
+  /** 模型目录的取数诊断。 */
+  modelNotes?: () => readonly string[];
   log(message: string): void;
 }
 
@@ -303,6 +312,8 @@ export class PanelService {
       todayRuns,
       outbox,
       wishes: this.#deps.wishes === undefined ? [] : [...this.#deps.wishes.list()],
+      models: [...(this.#deps.listModels?.() ?? [])],
+      modelNotes: [...(this.#deps.modelNotes?.() ?? [])],
     };
   }
 
