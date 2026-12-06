@@ -41,7 +41,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 14. **打分是纯函数，可复算**。`src/core/score.ts` 只看 `dueAt/preferredAt/kind/source` 与传入的 `recent` 文本，权重 `SCORE_WEIGHTS` 固定；`scoreEnabled` 只决定是否把候选塞进 framing，不改变台账状态（低分的意图仍然开着）。
 15. **唤醒预设只在建会话那一刻生效**。宿主的 `resolveAgent(sessionId)` 按会话头里存的 `agentPreset` 恢复，`presets.select()` 只对空白 live 会话有效，所以已有房间**换不了档**：换预设＝把 `wakePreset` 配好、重按「建一个她的会话」造新房间、落点指过去（旧房间留作历史）。2026-11-26 实测：工作间原本是 `standard`，新建的 `session-cfb5b37b` 头里是 `aurabot-private-long`。
 
-   **2026-12-07 补：面板上切 preset 同样不生效。** 它只写一条 `agent-preset/selected`（会话头跟着改），内存里那个旧 agent 不重建，后面几轮仍是旧提示词；判据与两条修法见服务器 `/root/AGENTS.md`「DSH 提示词与 preset」。
+   **2026-12-07 补：面板上切 preset 同样不生效。** 它只写一条 `agent-preset/selected`（会话头跟着改），内存里那个旧 agent 不重建，后面几轮仍是旧提示词；判据与两条修法见服务器 `/root/DSH/AGENTS.md`「DSH 提示词与 preset：怎么判断真生效」。
 
 ## 与 aurabot 的边界
 
