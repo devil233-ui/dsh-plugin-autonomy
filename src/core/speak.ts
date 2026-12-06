@@ -12,6 +12,16 @@
 
 export const SPEAK_TARGET_PATTERN = /^(?:private|group):\d{5,12}$/;
 
+/** 从唤醒回合说出去的话，末尾带这个标记：QQ 里一眼看得出这次不是她临时搭话。 */
+export const WAKE_SPEECH_TAG = '（本轮来自唤醒回合）';
+
+/** 给一句话补上唤醒标记；已经带过的不重复加。 */
+export function markWakeSpeech(text: string): string {
+  const body = String(text ?? '');
+  if (body.trim() === '') return body;
+  return body.endsWith(WAKE_SPEECH_TAG) ? body : `${body}${WAKE_SPEECH_TAG}`;
+}
+
 /** True for an empty target (owner in private) or a well-formed address. */
 export function isSpeakTarget(value: string): boolean {
   return value === '' || SPEAK_TARGET_PATTERN.test(value);

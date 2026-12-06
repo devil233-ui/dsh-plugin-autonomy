@@ -28,7 +28,7 @@ import { markOutbox, pendingItems, sweepExpired } from '../core/outbox.js';
 import { parseWakeModel } from '../core/model.js';
 import { ModelDirectory, type LlmLike } from './models.js';
 import { describeWakeRoom, wakeRoomRequest, wakeRoomTitle } from '../core/workspace.js';
-import { interjectionDenied, parseSpeakEvents, speakDenied } from '../core/speak.js';
+import { interjectionDenied, markWakeSpeech, parseSpeakEvents, speakDenied } from '../core/speak.js';
 import { loadConfig, saveConfig, type AutonomyConfig } from './settings.js';
 import { StateStore } from './state.js';
 import { Scheduler } from './scheduler.js';
@@ -203,6 +203,8 @@ export function apply(ctx: Context): void {
     // 群会话里的工具闸只在「这一轮不是主人」时收起工具，管不到这条服务路径；
     // 目标白名单、试运行、总开关仍然是 dsh-aurabot-qq 自己的 canSend 说了算。
     say: async (target: string, text: string): Promise<unknown> => {
+      // 唤醒回合说出去的话带标记，QQ 里能看出这是她自己醒来时说的。
+      const said = markWakeSpeech(text);
       let bridge: { send?: (input: { target?: string; text: string }) => Promise<unknown> } | undefined;
       try {
         bridge = ctx.get('aurabot') as unknown as typeof bridge;
@@ -212,7 +214,7 @@ export function apply(ctx: Context): void {
       if (bridge === undefined || typeof bridge.send !== 'function') {
         return { ok: false, message: 'aurabot 服务不可用（没装 dsh-aurabot-qq 插件）' };
       }
-      return target === '' ? await bridge.send({ text }) : await bridge.send({ target, text });
+      return target === '' ? await bridge.send({ text: said }) : await bridge.send({ target, text: said });
     },
     recentEvents: async (): Promise<unknown> => {
       try {

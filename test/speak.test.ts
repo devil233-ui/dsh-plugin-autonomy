@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { interjectionDenied, parseSpeakEvents, speakDenied } from '../src/core/speak.js';
+import { interjectionDenied, markWakeSpeech, parseSpeakEvents, speakDenied } from '../src/core/speak.js';
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -95,4 +95,10 @@ test('speak-guard: 还没有私聊记录时退回整个私聊集合（保守）'
   const t0 = 1_000_000;
   const events = [{ at: t0, type: 'message', chatId: 'private:111' }];
   assert.match(interjectionDenied('', events, t0 + 1000, 0), /waiting for an answer/);
+});
+
+test('markWakeSpeech：唤醒回合说的话带标记，且不重复加', () => {
+  assert.equal(markWakeSpeech('在的'), '在的（本轮来自唤醒回合）');
+  assert.equal(markWakeSpeech('在的（本轮来自唤醒回合）'), '在的（本轮来自唤醒回合）');
+  assert.equal(markWakeSpeech('   '), '   ');
 });
