@@ -41,7 +41,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 14. **打分是纯函数，可复算**。`src/core/score.ts` 只看 `dueAt/preferredAt/kind/source` 与传入的 `recent` 文本，权重 `SCORE_WEIGHTS` 固定；`scoreEnabled` 只决定是否把候选塞进 framing，不改变台账状态（低分的意图仍然开着）。
 15. **唤醒预设只在建会话那一刻生效**。宿主的 `resolveAgent(sessionId)` 按会话头里存的 `agentPreset` 恢复，`presets.select()` 只对空白 live 会话有效，所以已有房间**换不了档**：换预设＝把 `wakePreset` 配好、重按「建一个她的会话」造新房间、落点指过去（旧房间留作历史）。2026-11-26 实测：工作间原本是 `standard`，新建的 `session-cfb5b37b` 头里是 `aurabot-private-long`。
 
-   **2026-12-07 补：在面板上切 preset 同样不生效，而且这件事查得出来。** 给一个**已有内容**的会话切到 `aurabot-wake`，流里只会多一条 `agent-preset/selected`（会话头跟着改），内存里那个 `standard` agent 不销毁也不重建，后面几轮跑的还是旧提示词。判据：`system/message` **不是**「一个会话只写一条」，而是**装配出来的系统提示词和上一条不同时才追加**——所以「切完 preset 之后没有新的 `system/message`」就等于提示词没变。实测对照：工作间的 `session-99271ea4` 55 轮只有 1 条（8877 字，standard，`12-06 02:19`）；QQ 的 `session-a144593b` 62 轮 16 条，逐条 diff 全是人格卡/规则卡改字或模块重排（`12-06 02:02`、`11:24`、`15:50`、`12-07 00:59`、`01:39`）。要真换：会话头已经是 `aurabot-wake`，跑一次 `/root/DSH/bin/dsh-restart-safe`，重启后下一次恢复该会话就按头重建 agent 并追加一条带人格卡的 `system/message`；想连旧 `standard` 的历史一起丢掉，就新建房间再把 `wakeSession` 指过去。
+   **2026-12-07 补：面板上切 preset 同样不生效。** 它只写一条 `agent-preset/selected`（会话头跟着改），内存里那个旧 agent 不重建，后面几轮仍是旧提示词；判据与两条修法见服务器 `/root/AGENTS.md`「DSH 提示词与 preset」。
 
 ## 与 aurabot 的边界
 
