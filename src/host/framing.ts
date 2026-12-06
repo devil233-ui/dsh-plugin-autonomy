@@ -5,8 +5,10 @@
  * turn, but it carries a producer-owned `notice` source so the GUI renders it
  * as a context chip rather than a user bubble, and so the model can tell it
  * apart from a real person talking. The text states that fact explicitly and
- * lists the three ways the turn can end — speak, act, or stay silent — then
- * asks for the `autonomy_finish` bookkeeping call.
+ * says how the turn can end — speak, act, or stay silent — then asks for the
+ * `autonomy_finish` bookkeeping call.
+ *
+ * 文案口径：中文、能省就省。这段每一轮都要付一次，空话就是白烧注意力。
  */
 
 import { boundContextSummary, createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm';
@@ -58,11 +60,7 @@ function intentLine(intent: FramingInput['openIntents'][number], timeZone: strin
   const parts = [`- [${intent.kind}] ${intent.text}`];
   if (intent.dueAt !== undefined) {
     const stamp = formatLocalStamp(new Date(intent.dueAt), timeZone);
-    parts.push(
-      intent.overdue === true
-        ? `(was due ${stamp}; that time has passed and it is still open)`
-        : `(due ${stamp})`,
-    );
+    parts.push(intent.overdue === true ? `（原定 ${stamp}，已经过了还没做）` : `（定于 ${stamp}）`);
   }
   return parts.join(' ');
 }
@@ -71,13 +69,11 @@ function intentLine(intent: FramingInput['openIntents'][number], timeZone: strin
 export function renderFramingText(input: FramingInput): string {
   const lines: string[] = [];
   lines.push(`${FRAMING_MARKER}${input.runId} ${input.trigger} session=${input.sessionId}]`);
-  lines.push(`Now ${formatLocalStamp(input.now, input.timeZone)}.`);
-  lines.push('This is a scheduled self-check from the autonomy plugin, not a message from the user.');
-  if (input.note !== undefined && input.note.trim() !== '') {
-    lines.push(`Reason for this wake: ${input.note.trim()}`);
-  }
+  lines.push(`现在 ${formatLocalStamp(input.now, input.timeZone)}。自主插件的定时自检，不是用户发来的消息。`);
+  const note = input.note?.trim() ?? '';
+  if (note !== '') lines.push(`这次醒来的理由：${note}`);
   if (input.openIntents.length > 0) {
-    lines.push('Open intents you left for yourself:');
+    lines.push('你自己留的待办：');
     // 上游 whalelife 的 intent-visibility 契约：未完成意图必须全部可见，
     // 所以这里不再截断，只受台账上限（MAX_INTENTS=50）约束。
     for (const intent of input.openIntents) lines.push(intentLine(intent, input.timeZone));
@@ -85,7 +81,7 @@ export function renderFramingText(input: FramingInput): string {
   const wishes = input.wishes ?? [];
   if (wishes.length > 0) {
     lines.push(
-      'Wishes you wrote down in your diary (the dsh-aurabot-qq plugin\'s local-diary module writes that file; these lines are pulled from it, not invented here). They are not todos — some may take a long time, some may never happen, and nothing here is expected of you. The path after each line is the diary entry it came from, so you can read the original. When one is done — or you no longer want it on the list — drop it yourself with autonomy_wishes({ action: "drop", id }):',
+      '日记里的愿望（不是待办：可能很久，也可能永远做不到，没人要求你完成。行尾是原文路径，想回看就去读；做完了或不想再留着，用 autonomy_wishes({ action: "drop", id }) 自己划掉）：',
     );
     for (const wish of wishes) {
       const day = wish.day.trim();
@@ -96,7 +92,7 @@ export function renderFramingText(input: FramingInput): string {
   }
   const memories = input.memories?.trim() ?? '';
   if (memories !== '') {
-    lines.push('From your memory library (found by a keyword lookup on the items above; it can be stale or misremembered — what is happening now outranks it, and do not quote it back verbatim):');
+    lines.push('记忆库里按上面的素材捞的旧事（可能过期或记错；以当下为准，别原样复述）：');
     for (const line of memories.split('\n')) {
       const text = line.trim();
       if (text !== '') lines.push(`  ${text}`);
@@ -104,14 +100,12 @@ export function renderFramingText(input: FramingInput): string {
   }
   const candidates = input.candidates ?? [];
   if (candidates.length > 0) {
-    lines.push(
-      'Ranked by a fixed formula this plugin can recompute (clock, novelty against what you already did, provenance, commitment). It is an ordering, not an order:',
-    );
+    lines.push('下面按固定公式排了序（时钟、新鲜度、出处、承诺）——只是顺序，不是命令：');
     for (const candidate of candidates) {
       lines.push(`- ${candidate.score.toFixed(2)} [${candidate.kind}] ${candidate.text} — ${candidate.why}`);
     }
     if (input.openIntents.length > candidates.length) {
-      lines.push('Everything else on the list above is still open; it just scored lower at this moment.');
+      lines.push('清单里其余的还没做完，只是此刻分数低。');
     }
   }
   lines.push('');
@@ -119,26 +113,19 @@ export function renderFramingText(input: FramingInput): string {
   if (motivation !== '') {
     lines.push(motivation);
   } else {
-    lines.push('Decide what to do with this moment:');
-    lines.push('- speak to the user if there is something genuinely worth saying;');
-    lines.push('- act on something useful (a task, a file, a check) if that is better;');
-    lines.push('- or do nothing, which is a valid and expected outcome.');
+    lines.push('这一刻做什么：说话（真有值得说的）、做点有用的事、或者什么都不做——沉默也是正常结果。');
   }
-  lines.push(
-    'You may also record an intent for later with autonomy_intents, or schedule your own wake with autonomy_schedule.',
-  );
+  lines.push('还可以留个意图（autonomy_intents）或自定下次醒来（autonomy_schedule）。');
   const speakTargets = input.speakTargets ?? [];
   if (speakTargets.length === 0) {
-    lines.push(
-      'The owner in private is always reachable: autonomy_say({ text }) without a target. No other chat is whitelisted, so do not name one. Work inside the workspace, or leave a note as an intent for when a channel opens.',
-    );
+    lines.push('私聊主人始终能发：autonomy_say({ text })。别的聊天都不在名单里，别提。');
   } else {
     lines.push(
-      `If speaking is the right move, use autonomy_say({ text }) to message the owner in private (always open), or autonomy_say({ target, text }) with one of the whitelisted chats: ${speakTargets.join(', ')}. A chat outside that list is refused before it reaches the bot. Two more refusals: a chat where someone is still waiting for her answer, and the same chat again inside the cooldown window. The dsh-aurabot-qq plugin applies its own outbound rules on top and reports back what happened.`,
+      `要说话就 autonomy_say({ text }) 发私聊（始终开），或用 autonomy_say({ target, text }) 发名单里的：${speakTargets.join(', ')}。名单外的、对方还在等你回答的、同一聊天还在冷却里的，都会被拒；dsh-aurabot-qq 还会再过一遍自己的出站规则，并把结果告诉你。`,
     );
   }
   lines.push(
-    'End this turn with autonomy_finish(run_id, decision, reason): decision is "acted" or "no_action", reason is one short sentence.',
+    '这一轮结束调 autonomy_finish(run_id, decision, reason)：decision 取 "acted" 或 "no_action"，reason 一句话。',
   );
   return lines.join('\n');
 }

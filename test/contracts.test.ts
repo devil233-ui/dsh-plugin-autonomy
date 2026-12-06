@@ -193,13 +193,13 @@ test('speak-contract：名单是硬闸，空名单一句都不许发', () => {
   };
   // 名单为空：只剩主人私聊那条路，提示里不列任何别的去处。
   const bare = renderFramingText({ ...base, speakTargets: [] });
-  assert.match(bare, /owner in private is always reachable/);
-  assert.match(bare, /No other chat is whitelisted/);
+  assert.match(bare, /私聊主人始终能发/);
+  assert.match(bare, /别的聊天都不在名单里/);
   assert.equal(bare.includes('group:'), false);
 
   const aloud = renderFramingText({ ...base, speakTargets: ['group:1053858006'] });
-  assert.match(aloud, /whitelisted chats: group:1053858006/);
-  assert.match(aloud, /refused before it reaches the bot/);
+  assert.match(aloud, /发名单里的：group:1053858006/);
+  assert.match(aloud, /都会被拒/);
 
   // 判定顺序：主人私聊恒放行，其次是地址形态，最后才是名单成员。
   assert.equal(speakDenied('', []), '');
@@ -230,8 +230,8 @@ test('score-contract：打分结果进 framing，并声明它只是排序不是�
     ],
   });
   assert.match(text, /0\.87 \[agreement\] 把二创补发到剧透群/);
-  assert.match(text, /an ordering, not an order/);
-  assert.match(text, /still open; it just scored lower/);
+  assert.match(text, /只是顺序，不是命令/);
+  assert.match(text, /还没做完，只是此刻分数低/);
 });
 
 test('today-view：合并视图跨会话收集今天的判断，隔天的旧记录不进', () => {
@@ -380,7 +380,7 @@ test('wake-memory: 召回内容进提示词，带「可能过时」的告诫', (
     timeZone: 'Asia/Shanghai',
     memories: '她说周三要交一份版本表',
   });
-  assert.match(text, /From your memory library/);
+  assert.match(text, /记忆库里按上面的素材捞的旧事/);
   assert.match(text, /she said she would hand in a version table|她说周三要交一份版本表/);
 });
 
@@ -394,8 +394,8 @@ test('wish-contract：愿望单独成段、带原文路径，不混进意图', (
     timeZone: 'Asia/Shanghai',
     wishes: [{ text: '房子里养只猫', day: '2026-11-22', source: '/srv/diary/2026-11-22.md' }],
   });
-  assert.match(text, /Wishes you wrote down in your diary/);
+  assert.match(text, /日记里的愿望/);
   assert.match(text, /房子里养只猫 — \/srv\/diary\/2026-11-22\.md \(2026-11-22\)/);
-  const intentsPart = text.split('Wishes you wrote down')[0] ?? '';
+  const intentsPart = text.split('日记里的愿望')[0] ?? '';
   assert.equal(intentsPart.includes('房子里养只猫'), false);
 });

@@ -12,7 +12,7 @@ import type { ReactElement } from 'react';
 import { effortsFor, type ModelChoice } from '../core/model.js';
 import type { ConfigView } from './shared.js';
 
-type FieldKind = 'number' | 'text' | 'list' | 'bool' | 'select' | 'model' | 'effort';
+type FieldKind = 'number' | 'text' | 'textarea' | 'list' | 'bool' | 'select' | 'model' | 'effort';
 
 interface FieldSpec {
   key: keyof ConfigView;
@@ -20,6 +20,8 @@ interface FieldSpec {
   hint?: string;
   kind: FieldKind;
   step?: string;
+  /** kind='textarea' 时的初始行数。 */
+  rows?: number;
   /** kind='select' 时的候选项。 */
   options?: Array<{ value: string; label: string }>;
 }
@@ -96,7 +98,7 @@ export const CONFIG_GROUPS: GroupSpec[] = [
   {
     title: '其他',
     fields: [
-      { key: 'motivation', label: '自主回合开场白', hint: '留空 = 内置', kind: 'text' },
+      { key: 'motivation', label: '自主回合开场白', hint: '留空 = 内置；这段会整段替换内置的「这一刻做什么」', kind: 'textarea', rows: 10 },
       { key: 'enabled', label: '启用', kind: 'bool' },
     ],
   },
@@ -217,6 +219,21 @@ export function ConfigForm(props: {
           disabled,
           onChange: (event: { target: { value: string } }) => touch(key, event.target.value),
         }, ...(spec.options ?? []).map((option) => React.createElement('option', { key: option.value, value: option.value }, option.label))),
+      );
+    }
+
+    if (spec.kind === 'textarea') {
+      // 需要整段看全的文字（开场白这类）：占满一行、给够高度，换行照原样保留。
+      return React.createElement('label', { className: 'da-field da-field-wide', key },
+        React.createElement('span', { className: 'da-label' }, spec.label, spec.hint === undefined ? null : React.createElement('span', { className: 'da-hint' }, ` · ${spec.hint}`)),
+        React.createElement('textarea', {
+          className: 'da-input da-textarea',
+          rows: spec.rows ?? 10,
+          value,
+          disabled,
+          spellCheck: false,
+          onChange: (event: { target: { value: string } }) => touch(key, event.target.value),
+        }),
       );
     }
 

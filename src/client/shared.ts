@@ -269,6 +269,8 @@ const CSS = `
 .da-input,.da-select{height:28px;border:1px solid var(--da-border);border-radius:7px;background:var(--dsw-specific-input-major,#fff);color:inherit;font:inherit;font-size:12px;padding:0 8px;min-width:0;}
 .da-input:focus,.da-select:focus{outline:none;border-color:var(--da-accent);}
 .da-input:disabled,.da-select:disabled{opacity:.5;}
+.da-field-wide{grid-column:1/-1;}
+.da-textarea{height:auto;min-height:150px;padding:7px 9px;line-height:1.55;font-size:12px;resize:vertical;white-space:pre-wrap;}
 .da-check{display:flex;align-items:center;gap:6px;height:28px;font-size:12px;color:var(--da-text);}
 .da-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .da-btn{height:28px;padding:0 12px;border-radius:7px;border:1px solid var(--da-border);background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;}
