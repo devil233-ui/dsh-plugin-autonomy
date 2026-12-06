@@ -174,21 +174,20 @@ rm -rf dist && pnpm test   # 118 个用例
 愿望可能很大、很久，也可能永远做不到，所以不给截止、不催收尾、不计入待办那条线。
 每条都带着日记日期与原文路径，她想回看就照路径去读原文。
 
-这个脚本对**没装 Aurabot 的人没有任何影响**：它不随插件加载，也没有任何脚本或钩子去调它，整份代码只 `import { readFileSync } from 'node:fs'`，三个位置全必填。换句话说，它只是一个「你要用 aurabot 的日记模块时，手动跑或挂 cron」的独立工具；没有日记索引文件，它连启动都过不去。
+这个脚本对**没装 Aurabot 的人没有任何影响**：它不随插件加载，也没有任何脚本或钩子去调它，整份代码只 `import { readFileSync } from 'node:fs'`，`--url` 与 `--diary` 必填。换句话说，它只是一个「你要用 aurabot 的日记模块时，手动跑或挂 cron」的独立工具；没有日记索引文件，它连启动都过不去。
 
 ```bash
 node scripts/sync-diary-wishes.mjs \
   --url http://127.0.0.1:3301 \
-  --session session-xxxxxxxx-.... \
   --diary /path/to/aurabot/modules-data/local-diary/index.json \
-  [--dry-run] [--days N]
+  [--session session-xxxxxxxx-....] [--dry-run] [--days N]
 ```
 
-三个位置都必须显式给（脚本不带任何默认路径）：`--session` 填配置里的 `wakeSession`，`--url` 是面板地址，`--diary` 是日记索引文件。也可以改用环境变量 `AUTONOMY_URL` / `AUTONOMY_SESSION_ID` / `DIARY_INDEX`，参数优先。
+`--url`（面板地址）与 `--diary`（日记索引文件）必须显式给，脚本不带任何默认路径。`--session` 可以省：愿望是全局的一份清单 `wishes.json`，不绑任何会话，面板的 `wish-create` 也只读 `text` / `day` / `source`——给了它只是照旧拼进查询串，换唤醒房间时不必跟着改。也可以改用环境变量 `AUTONOMY_URL` / `DIARY_INDEX` / `AUTONOMY_SESSION_ID`，参数优先。
 
 - 去重：归一化（全角转半角、去空白与标点）后一方包含另一方即算同一件事，开着的和已收尾的台账都参与比对。
-- 写入走面板接口 `POST /api/dsh-autonomy/action?session=<wakeSession>`，body `{type:'intent-create', text, kind:'thought'}`——不直接改 `state.json`，免得被宿主内存态覆盖。
-- 定时示例（crontab，参数照上面那三样写全）：`59 23 * * * AUTONOMY_URL=http://127.0.0.1:3301 /usr/bin/node <repo>/scripts/sync-diary-wishes.mjs --session <wakeSession> --diary <index.json> >> /var/log/diary-wishes.log 2>&1`。时间要排在她写完日记之后（她的日记设定 23:55），否则会读到当天还没落盘的那一版。
+- 写入走面板接口 `POST /api/dsh-autonomy/action`（带不带 `?session=` 都一样），body `{type:'wish-create', text, day, source}`——不直接改 `wishes.json`，免得被宿主内存态覆盖（那份清单由插件进程持有，运行中手改会在下一次写入时被整份盖掉）。
+- 定时示例（crontab，`--session` 可省）：`59 23 * * * AUTONOMY_URL=http://127.0.0.1:3301 /usr/bin/node <repo>/scripts/sync-diary-wishes.mjs --diary <index.json> >> /var/log/diary-wishes.log 2>&1`。时间要排在她写完日记之后（她的日记设定 23:55），否则会读到当天还没落盘的那一版。
 
 ## 数据
 

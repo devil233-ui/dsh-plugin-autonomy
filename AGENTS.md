@@ -20,7 +20,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 - `src/host/`：宿主侧接线。`index.ts` 是入口（`name` / `inject` / `apply`），`scheduler.ts` 管节律，`wake.ts` 管唤醒与等待，`panel.ts` 管 HTTP 路由。
 - `src/client/`：设置页卡片，经 `settings.section` 插槽注册；不参与 host 构建。
 - `scripts/build-client.mjs`：客户端打包，负责外套 `window.__ModuleLoader__.load` 包装。
-- `scripts/sync-diary-wishes.mjs`：把日记（aurabot `local-diary`）里的愿望同步进**愿望栏**（`wishes.json`，与台账并列、不是待办，带 `day` 与原文路径）；走面板 `intent-create` 接口，不直接改 `state.json`。`--url` / `--session` / `--diary` 三项必填（无默认路径，跑在谁家机器上都一样），定时在 crontab，日志 `/var/log/diary-wishes.log`。
+- `scripts/sync-diary-wishes.mjs`：把日记（aurabot `local-diary`）里的愿望同步进**愿望栏**（`wishes.json`，与台账并列、不是待办，带 `day` 与原文路径）；走面板 `wish-create` 接口，不直接改文件。`--url` 与 `--diary` 必填；`--session` 可省（愿望不绑会话，换房间不用改）。定时在 crontab，日志 `/var/log/diary-wishes.log`。
 
 ## 硬约束（踩过）
 - `GET /api/dsh-autonomy/state` 的 `sessions` 是**数组**，`openIntents`/`settledIntents` 在每一行里；读顶层同名键恒为空（2026-11-23 同步脚本据此去重失效，同一批愿望被导入两次，后来按 abandoned 收尾）。
@@ -41,13 +41,15 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 14. **打分是纯函数，可复算**。`src/core/score.ts` 只看 `dueAt/preferredAt/kind/source` 与传入的 `recent` 文本，权重 `SCORE_WEIGHTS` 固定；`scoreEnabled` 只决定是否把候选塞进 framing，不改变台账状态（低分的意图仍然开着）。
 15. **唤醒预设只在建会话那一刻生效**。宿主的 `resolveAgent(sessionId)` 按会话头里存的 `agentPreset` 恢复，`presets.select()` 只对空白 live 会话有效，所以已有房间**换不了档**：换预设＝把 `wakePreset` 配好、重按「建一个她的会话」造新房间、落点指过去（旧房间留作历史）。2026-11-26 实测：工作间原本是 `standard`，新建的 `session-cfb5b37b` 头里是 `aurabot-private-long`。
 
+   **2026-12-07 补：在面板上切 preset 同样不生效，而且这件事查得出来。** 给一个**已有内容**的会话切到 `aurabot-wake`，流里只会多一条 `agent-preset/selected`（会话头跟着改），内存里那个 `standard` agent 不销毁也不重建，后面几轮跑的还是旧提示词。判据：`system/message` **不是**「一个会话只写一条」，而是**装配出来的系统提示词和上一条不同时才追加**——所以「切完 preset 之后没有新的 `system/message`」就等于提示词没变。实测对照：工作间的 `session-99271ea4` 55 轮只有 1 条（8877 字，standard，`12-06 02:19`）；QQ 的 `session-a144593b` 62 轮 16 条，逐条 diff 全是人格卡/规则卡改字或模块重排（`12-06 02:02`、`11:24`、`15:50`、`12-07 00:59`、`01:39`）。要真换：会话头已经是 `aurabot-wake`，跑一次 `/root/DSH/bin/dsh-restart-safe`，重启后下一次恢复该会话就按头重建 agent 并追加一条带人格卡的 `system/message`；想连旧 `standard` 的历史一起丢掉，就新建房间再把 `wakeSession` 指过去。
+
 ## 与 aurabot 的边界
 
 群会话能拿到哪些工具，由 dsh-aurabot-qq 的 `groupGates` 决定：`applyGroupGate` 定义在 `chat/hub.js:225`，挂载群会话时先收起（`:1244`），之后**只在每条 QQ 消息进来时**按发送者重算一次（`:3348` 调 `turnSendersAllTools`，判据是主人 / 无发送者且 `group.timerAsOwner` / 每个发送者都在 `capabilityAllow.tools` 里）。DSH 的 `tools.restrict` 是**取交集**、没有反向解锁的 API，插件侧只能收紧，放不开别人收的闸。
 
 **说话要用它的服务，不是它的工具。** dsh-aurabot-qq 的 `bridge.dshTools` 关着时 `aurabot_qq_send` 不注册；插件侧要用就用 `ctx.get('aurabot').send`（源码注释里就这么建议）。`autonomy_say` 就是这么接的。
 
-**不要改 dsh-aurabot-qq 的代码。** 2026-11-19 我把它当成本需求（唤醒按主人回合给权限）的落点，往安装副本的 `hub.js` 打了热补丁，被用户当场制止并要求撤回——已按备份还原、字节一致。
+**不要擅自改 dsh-aurabot-qq 的代码**（主人点名要的除外：2026-12-06 按他要求给 `bridge` 的代发路径补了日志与「本轮来自唤醒回合」标记）。2026-11-19 我把它当成本需求（唤醒按主人回合给权限）的落点，往安装副本的 `hub.js` 打了热补丁，被用户当场制止并要求撤回——已按备份还原、字节一致。
 
 那条需求后来的结论不是「落地了」，也不是「还欠着」：**它被落点分离绕开了**。唤醒现在只落在她自己的会话（`wakeSession`），不进群会话，`groupGates` 根本不参与。群里的闸对插件注入的回合仍然不重算——注入那条路不经过 `:3348`，只会继承上一轮 QQ 消息留下的锁（2026-11-19 15:28 那次 `bash` 报 unknown 就是这个机制）。dsh-aurabot-qq 侧后来补的 `group.timerAsOwner`（默认 false，本机已开）只覆盖「无发送者的轮次」，`capabilityAllow.tools` 只覆盖「被授权的成员」，两者都不解决注入轮。要回群聊里唤醒，先解决这一条。
 
@@ -78,6 +80,7 @@ DSH_HOME=/tmp/iso dsh --profile iso --port 8611 --no-open
 - `rm -rf dist` 后再 `pnpm test`：`tsc` 不会删掉 `dist/test/` 里已删源文件留下的旧 `.test.js`，不清理会假绿（2026-11-19 删掉 quiet 模块后仍是 56/56，清完才是 49）。
 - `pnpm build && pnpm build:client && pnpm test` 三件套全绿。
 - 面板改动必须真实渲染并截图核对，接口返回 200 不代表卡片出现了。
+- 换过预设/人格后先看 `system/message` 有没有新增：只有新增才说明提示词变了；会话头的 `agentPreset` 变了不等于生效（见硬约束 15）。
 - 端到端唤醒要看会话日志：注入事件应为 `source.kind = plugin:dsh-autonomy`，且标记行以 `[dsh-autonomy wake ` 开头；同时确认 `autonomy_finish` 落账（`tool/call` 的 arguments 里 run_id/decision/reason）与会话里真有本机工具（`bash` 之类）可用。
 - 冷会话会话文件在 `/root/.dsh/sessions/--root--/<session-id>/session.v4.jsonl.zstd`，`zstd -dc` 后逐行 `json.loads`，按 `seq` 切 turn。
 

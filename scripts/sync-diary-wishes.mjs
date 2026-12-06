@@ -8,16 +8,18 @@
  * 每条带上日记日期与原文路径；她每次自主醒来会单独看到这些愿望，想回看原文
  * 就照路径去读。愿望不进意图台账——那不是待办。
  *
- * 三个位置都必须显式给，脚本不带任何默认路径（它跑在谁家的机器上都一样）：
+ * 两个位置必须显式给，脚本不带任何默认路径（它跑在谁家的机器上都一样）：
  *
  *   node scripts/sync-diary-wishes.mjs \
  *     --url http://127.0.0.1:3301 \
- *     --session session-xxxxxxxx-.... \
  *     --diary /path/to/aurabot/modules-data/local-diary/index.json \
- *     [--dry-run] [--days N]
+ *     [--session session-xxxxxxxx-....] [--dry-run] [--days N]
  *
- * 对应的环境变量：AUTONOMY_URL / AUTONOMY_SESSION_ID / DIARY_INDEX（参数优先）。
- * --session 一般填自主意识配置里的 wakeSession（$DSH_HOME/autonomy/config.json）。
+ * 对应的环境变量：AUTONOMY_URL / DIARY_INDEX / AUTONOMY_SESSION_ID（参数优先）。
+ *
+ * `--session` 可以省：愿望是全局的一份清单（`wishes.json`），不绑任何会话，
+ * 面板的 `wish-create` 也只读 text / day / source。给了它只是照旧拼进查询串，
+ * 省掉不影响写入——换唤醒房间时不必跟着改这一行。
  */
 import { readFileSync } from 'node:fs'
 
@@ -46,7 +48,7 @@ const days = daysArg === undefined ? 0 : Number(daysArg)
 if (Number.isNaN(days) || days < 0) throw new Error(`--days 要给正数，收到 ${daysArg}`)
 
 const BASE = required('--url', option('--url') ?? process.env.AUTONOMY_URL).replace(/\/+$/, '')
-const sessionId = required('--session', option('--session') ?? process.env.AUTONOMY_SESSION_ID)
+const sessionId = String(option('--session') ?? process.env.AUTONOMY_SESSION_ID ?? '').trim()
 const DIARY_INDEX = required('--diary', option('--diary') ?? process.env.DIARY_INDEX)
 
 function readJson(path) {
@@ -69,7 +71,10 @@ function collectWishes(index) {
 }
 
 async function createWish(wish) {
-  const url = `${BASE}/api/dsh-autonomy/action?session=${encodeURIComponent(sessionId)}`
+  // session 只是照旧拼的查询串：wish-create 不看它，省掉也一样能写。
+  const url = sessionId === ''
+    ? `${BASE}/api/dsh-autonomy/action`
+    : `${BASE}/api/dsh-autonomy/action?session=${encodeURIComponent(sessionId)}`
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
