@@ -28,7 +28,7 @@ import type { Wish } from '../core/wish.js';
 import { createRun, isTerminal, markInterrupted, markSettling, settleRun, startRun } from '../core/run.js';
 import { localDay, type StateStore } from './state.js';
 import { lastActivityEpoch } from './observer.js';
-import { sessionLogOf, type AgentsFacade } from './types.js';
+import { listRootAgents, sessionLogOf, type AgentsFacade } from './types.js';
 import type { AutonomyConfig } from './settings.js';
 import type { WakeDriver, WakeOutcome, WakeRequest } from './wake.js';
 
@@ -114,7 +114,7 @@ export class Scheduler {
     if (config.wakeSession !== '') return [config.wakeSession];
     if (config.sessions.length > 0) return [...config.sessions];
     try {
-      return this.#deps.agents.roots().map((agent) => String(agent.id));
+      return listRootAgents(this.#deps.agents).map((agent) => String(agent.id));
     } catch {
       return [];
     }

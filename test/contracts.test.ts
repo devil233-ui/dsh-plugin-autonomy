@@ -16,7 +16,7 @@ import { Scheduler } from '../src/host/scheduler.js';
 import { normalizeConfig, type AutonomyConfig } from '../src/host/settings.js';
 import type { SessionState, StateStore } from '../src/host/state.js';
 import type { WakeOutcome, WakeRequest } from '../src/host/wake.js';
-import type { AgentsFacade } from '../src/host/types.js';
+import { listRootAgents, type AgentsFacade } from '../src/host/types.js';
 
 /** StateStore 的最小可用替身：内存里放同一份字典。 */
 class MemoryState {
@@ -398,4 +398,23 @@ test('wish-contract：愿望单独成段、带原文路径，不混进意图', (
   assert.match(text, /房子里养只猫 — \/srv\/diary\/2026-11-22\.md \(2026-11-22\)/);
   const intentsPart = text.split('日记里的愿望')[0] ?? '';
   assert.equal(intentsPart.includes('房子里养只猫'), false);
+});
+
+test('listRootAgents: supports 0.2.1 roots() and 0.2.2 list() while filtering child agents', () => {
+  const mkAgent = (id: string, delegationDepth?: number) =>
+    ({ id, session: delegationDepth === undefined ? {} : { delegationDepth } }) as unknown as ReturnType<AgentsFacade['get']> & object;
+
+  const v1 = {
+    get: () => undefined,
+    resume: async () => { throw new Error('unused'); },
+    roots: () => [mkAgent('r1')],
+  } as unknown as AgentsFacade;
+  assert.deepEqual(listRootAgents(v1).map((a) => String(a.id)), ['r1']);
+
+  const v2 = {
+    get: () => undefined,
+    resume: async () => { throw new Error('unused'); },
+    list: () => [mkAgent('root-0', 0), mkAgent('child-1', 1), mkAgent('root-nodata')],
+  } as unknown as AgentsFacade;
+  assert.deepEqual(listRootAgents(v2).map((a) => String(a.id)), ['root-0', 'root-nodata']);
 });

@@ -39,7 +39,7 @@ import { PanelService, installPanelRoutes } from './panel.js';
 import { MemoryRecall } from './recall.js';
 import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
-import type { AgentsFacade } from './types.js';
+import { listRootAgents, type AgentsFacade } from './types.js';
 import { PLUGIN_NAME } from './framing.js';
 
 export const name = PLUGIN_NAME;
@@ -348,7 +348,7 @@ export function apply(ctx: Context): void {
     registerOne(agent as Agent);
     return undefined;
   });
-  for (const agent of ctx.agents.roots()) registerOne(agent as Agent);
+  for (const agent of listRootAgents(ctx.agents as unknown as AgentsFacade)) registerOne(agent as Agent);
 
   if (config.enabled) scheduler.start();
 

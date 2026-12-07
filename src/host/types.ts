@@ -32,11 +32,24 @@ export interface AgentHandleLike {
   dispose(): Promise<void>;
 }
 
-/** Narrow view of `ctx.agents`. */
+/** Narrow view of `ctx.agents`, compatible with both DSH 0.2.1 (`roots()`) and 0.2.2+ (`list()`). */
 export interface AgentsFacade {
   get(sessionId: string): Agent | undefined;
   resume(options: { resumeSessionId: string; signal?: AbortSignal }): Promise<AgentHandleLike>;
-  roots(): Agent[];
+  roots?(): Agent[];
+  list?(): Agent[];
+}
+
+/** Enumerate live root agents across DSH 0.2.1 (`roots()`) and 0.2.2+ (`list()`). */
+export function listRootAgents(agents: AgentsFacade): Agent[] {
+  if (typeof agents.roots === 'function') return agents.roots();
+  if (typeof agents.list === 'function') {
+    return agents.list().filter((a) => {
+      const depth = (a as { session?: { delegationDepth?: number } }).session?.delegationDepth;
+      return typeof depth !== 'number' || depth === 0;
+    });
+  }
+  return [];
 }
 
 /** Read the session log through whichever surface the host exposes. */
