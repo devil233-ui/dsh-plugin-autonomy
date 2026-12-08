@@ -39,7 +39,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 12. **台账是跨会话的**。账本归 `config.wakeSession`（落点空时归工具所在会话），`autonomy_intents` 读写要合并「本会话 + 落点会话」，`revise/complete/abandon` 必须先找到真正持有该 id 的会话再改；面板行要带 `ownerSessionId`，否则在唤醒房间点「完成」会报 `no intent <id>`。
 13. **复盘不碰唤醒节奏**。攒够 `reviewBatch` 条判断（默认 5）、且距上次至少 `reviewMinGapMinutes`（默认 120）分钟，调度器才跑一次；它不改任何会话的 `nextCheckAt`、不占聊天会话，那一轮走 `aurabot.hub.runSystemTurn('autonomy-review', …, { noTools: true, key: 'review' })`，没装 dsh-aurabot-qq 就退回 `templateReview` 的确定性模板。产出追加到 `<dataDir>/journal/<date>.md`，`memoryDrafts` 经 `aurabot.call({module:'memory', method:'addEvent'})` 落记忆。token 预算按 2 字符≈1 token 粗估，超了从最旧的记录开始裁（`buildReviewPrompt`）。
 14. **打分是纯函数，可复算**。`src/core/score.ts` 只看 `dueAt/preferredAt/kind/source` 与传入的 `recent` 文本，权重 `SCORE_WEIGHTS` 固定；`scoreEnabled` 只决定是否把候选塞进 framing，不改变台账状态（低分的意图仍然开着）。
-15. **唤醒预设只在建会话那一刻生效**。宿主的 `resolveAgent(sessionId)` 按会话头里存的 `agentPreset` 恢复，`presets.select()` 只对空白 live 会话有效，所以已有房间**换不了档**：换预设＝把 `wakePreset` 配好、重按「建一个她的会话」造新房间、落点指过去（旧房间留作历史）。2026-11-26 实测：工作间原本是 `standard`，新建的 `session-cfb5b37b` 头里是 `aurabot-private-long`。
+15. **唤醒预设只在建会话那一刻生效**。宿主的 `resolveAgent(sessionId)` 按会话头里存的 `agentPreset` 恢复，`presets.select()` 只对空白 live 会话有效，所以已有房间**换不了档**：换预设＝把 `wakePreset` 配好、重按「建一个她的会话」造新房间、落点指过去（旧房间留作历史）。2026-11-26 实测：小房间原本是 `standard`，新建的 `session-cfb5b37b` 头里是 `aurabot-private-long`。
 
    **2026-12-07 补：面板上切 preset 同样不生效。** 它只写一条 `agent-preset/selected`（会话头跟着改），内存里那个旧 agent 不重建，后面几轮仍是旧提示词；判据与两条修法见服务器 `/root/DSH/AGENTS.md`「DSH 提示词与 preset：怎么判断真生效」。
 
