@@ -465,11 +465,16 @@ export class Scheduler {
         return;
       }
       if (outcome.status === 'ok' && outcome.observation !== undefined) {
+        // 她自己没写收尾时：如果是异常结束（429 / 503 之类），把原文当理由记下来，
+        // 别留一句「observed from session log」——那既看不出发生了什么，也分不清
+        // 是她选择不说话还是压根没跑起来。
+        const failed = outcome.observation.turnError;
         state.runs[index] = settleRun(
           current,
           outcome.observation.decision,
-          outcome.observation.replySummary ?? 'observed from session log',
+          failed ?? outcome.observation.replySummary ?? 'observed from session log',
           new Date(finishedAt),
+          failed === undefined ? 'completed' : 'failed',
         );
       } else {
         state.runs[index] = settleRun(

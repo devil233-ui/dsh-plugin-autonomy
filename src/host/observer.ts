@@ -18,6 +18,8 @@ export interface TurnObservation {
   toolCalls: number;
   /** Whether the turn produced any assistant text at all. */
   spoke: boolean;
+  /** 这一轮是异常结束的（例如 429 配额）：原文摘要，用来替代「observed from session log」。 */
+  turnError?: string;
 }
 
 interface MinimalBlock {
@@ -60,6 +62,7 @@ export function observeTurn(events: readonly unknown[], startIndex: number): Tur
   let toolCalls = 0;
   let replySummary: string | undefined;
   let spoke = false;
+  let turnError: string | undefined;
 
   for (const raw of events) {
     const event = raw as MinimalEvent;
@@ -81,6 +84,18 @@ export function observeTurn(events: readonly unknown[], startIndex: number): Tur
       continue;
     }
 
+    if (event.type === 'turn/end') {
+      const reason = (data.reason ?? {}) as Record<string, unknown>;
+      if (reason.kind === 'error') {
+        const error = (reason.error ?? {}) as Record<string, unknown>;
+        const message = typeof error.message === 'string' ? error.message : '';
+        const code = typeof error.code === 'string' ? error.code : '';
+        const head = `回合没跑完${code === '' ? '' : `（${code}）`}：`;
+        turnError = head + (message === '' ? '没有留下错误原文' : message.replace(/\s+/g, ' ').slice(0, 400));
+      }
+      continue;
+    }
+
     if (event.type === 'tool/call' || event.type === 'tool/started' || event.type === 'tool_call') {
       const name = typeof data.name === 'string' ? data.name : '';
       if (BOOKKEEPING_TOOLS.has(name)) continue;
@@ -93,6 +108,7 @@ export function observeTurn(events: readonly unknown[], startIndex: number): Tur
     ...(replySummary === undefined ? {} : { replySummary }),
     toolCalls,
     spoke,
+    ...(turnError === undefined ? {} : { turnError }),
   };
 }
 
