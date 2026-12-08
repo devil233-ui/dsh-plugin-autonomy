@@ -10,7 +10,7 @@ pnpm build:client  # node scripts/build-client.mjs，产物 lib/client.js
 pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test dist/test/*.test.js
 ```
 
-改完 host 代码要重新 `build` **并重启宿主**才能生效；改 client 代码只需 `build:client`，**打开页面时 loader 重跑 bundle，不用重启**（2026-11-19 实测：字号控件构建完就能在线上看到，而同时构建的 `speakCooldownMinutes` 在活着的接口里查不到）。
+改完 host 代码要重新 `build` **并重启宿主**才能生效；改 client 代码只需 `build:client`，**打开页面时 loader 重跑 bundle，不用重启**（2026-11-19 实测：字号控件构建完就能在线上看到，而同时改的 `answerWindowMinutes` 在活着的接口里查不到）。
 
 `pnpm test` 先 `tsc` 到 `dist/` 再跑 `dist/test/*.test.js`：**删掉测试文件后老的 `dist/test/*.js` 还在，会假绿**。改了测试集合先 `rm -rf dist`。
 
@@ -34,7 +34,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 7. **面板要遍历全部已记录会话**，不只是当前 live 的：`StateStore.sessionIds()` 保证冷会话的历史仍然可见。`todayRuns` 是它们的合并时间线，按配置时区切「今天」，别用 `Date` 的本地日界。
 8. **唤醒落点与聊天会话分开**。`config.wakeSession` 非空时 `managedSessions()` 只返回它，掷骰、记账、台账全部落在这一个会话（面板「建一个她的会话」用 `sessionController.create({})` 现造）。原因是 dsh-aurabot-qq 的群闸会在「这一轮不是主人」时把本机工具收走并黏住 live agent，唤醒落进群会话就只剩白名单工具（2026-11-19 实测 bash 直接 unknown tool）。
 9. **说话走 `aurabot` 服务，不走工具闸**。`autonomy_say` 内部 `ctx.get('aurabot').send({target, text})`。这条路径不是 `tools.restrict` 管的范围，所以群会话里被收走 qq 工具时它照样能发；试运行、总开关仍由 dsh-aurabot-qq 的 `canSend` 判定。
-10. **说话是三道闸，顺序不能换**：①主人私聊恒放行（不写 `target` 就是发主人，不需要配置）；②`config.speakTargets` 只加「除主人之外」的去处，空 = 除主人外一律不发，拒绝话术里要写明主人私聊仍可用；③插队守卫：那个聊天有人说了话她还没回 → 拒；同一聊天冷却期内（`speakCooldownMinutes`，默认 3，0=关）说过 → 拒。守卫全部从 `aurabot.events()` 的事件环重算，不另存状态；读不到事件环就退化成只查名单，不能因此把发言全堵死。
+10. **说话是三道闸，顺序不能换**：①主人私聊恒放行（不写 `target` 就是发主人，不需要配置）；②`config.speakTargets` 只加「除主人之外」的去处，空 = 除主人外一律不发，拒绝话术里要写明主人私聊仍可用；③插队守卫：那个聊天有人说了话、她还没回，**且还在 `answerWindowMinutes`（默认 3 分钟）窗口内** → 拒；窗口外不再拦（2026-12-07 起删掉「同一聊天冷却」这条，两次醒之间本来隔得久，冷却只在防自己连发，实际把群聊挡了几小时）。守卫全部从 `aurabot.events()` 的事件环重算，不另存状态；读不到事件环就退化成只查名单，不能因此把发言全堵死。
 11. **唤醒永不抛异常**。宿主是 fail-loud（未捕获异常直接 exit(1)），而 `sessionController.resolveAgent` 可能返回 `{error}`；早期 `pickAgent` 把它当 agent、读 `.session.seq` 就把整个宿主带走了（2026-11-19 一次真实唤醒）。`looksLikeAgent` 必须验 `followup` 是函数、`session.seq` 是数字；`wake()` 外层 catch 成 `{status:'error'}`，调度侧再兜一层。
 12. **台账是跨会话的**。账本归 `config.wakeSession`（落点空时归工具所在会话），`autonomy_intents` 读写要合并「本会话 + 落点会话」，`revise/complete/abandon` 必须先找到真正持有该 id 的会话再改；面板行要带 `ownerSessionId`，否则在唤醒房间点「完成」会报 `no intent <id>`。
 13. **复盘不碰唤醒节奏**。攒够 `reviewBatch` 条判断（默认 5）、且距上次至少 `reviewMinGapMinutes`（默认 120）分钟，调度器才跑一次；它不改任何会话的 `nextCheckAt`、不占聊天会话，那一轮走 `aurabot.hub.runSystemTurn('autonomy-review', …, { noTools: true, key: 'review' })`，没装 dsh-aurabot-qq 就退回 `templateReview` 的确定性模板。产出追加到 `<dataDir>/journal/<date>.md`，`memoryDrafts` 经 `aurabot.call({module:'memory', method:'addEvent'})` 落记忆。token 预算按 2 字符≈1 token 粗估，超了从最旧的记录开始裁（`buildReviewPrompt`）。

@@ -79,7 +79,7 @@ dsh plugin --profile web add "https://github.com/devil233-ui/dsh-plugin-autonomy
 | `wakeModel` | `""` | 唤醒这一轮用哪个模型，写 `provider/model`（模型 id 可带冒号，如 `wb/cn:deepseek-v4.1-flash`）；留空＝跟随宿主默认模型 |
 | `wakeReasoningEffort` | `""` | 唤醒这一轮的推理强度（`max` / `high` / …）；留空＝模型自己的默认 |
 | `speakTargets` | `[]` | 除主人私聊之外允许说话的去处（`group:<群号>`）；空 = 只发主人 |
-| `speakCooldownMinutes` | `3` | 同一个聊天两次发言的最短间隔，`0` 关掉冷却 |
+| `answerWindowMinutes` | `3` | 那个聊天有人刚说完、她还没回时，这段窗口内算「正在对话」不插队；超过就不再拦。`0` = 关掉这条闸（2026-12-07 起替代旧的同一聊天冷却） |
 | `outboxTtlMinutes` | `10` | 排队等对方安静的发言最多存多久，`0` = 只拒绝不排队 |
 
 **判断与提示**

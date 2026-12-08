@@ -109,17 +109,19 @@ function privateScope(privates: readonly SpeakEvent[]): SpeakEvent[] {
 /**
  * Do not cut into a live exchange.
  *
- * Two cases: the chat is waiting for her (someone spoke and she has not
- * answered yet), or she spoke there a moment ago. Both are re-derived from the
- * ring buffer, so the rule needs no state of its own. An empty target means the
- * owner's private chat; without knowing the owner's QQ, treat every private
- * chat as in scope — being too careful is the safe direction here.
+ * One case: someone spoke in that chat and she has not answered yet. It only
+ * counts while that wait is still fresh (`answerWindowMs`) — a line from half an
+ * hour ago is not a conversation she would be interrupting, and the old
+ * blanket rule kept her out of a chat for as long as nobody broke the silence.
+ * An empty target means the owner's private chat; without knowing the owner's
+ * QQ, treat every private chat as in scope — being too careful is the safe
+ * direction here.
  */
 export function interjectionDenied(
   target: string,
   events: readonly SpeakEvent[],
   now: number,
-  cooldownMs: number,
+  answerWindowMs: number,
 ): string {
   const privates = events.filter((event) => (event.chatId ?? '').startsWith('private:'));
   const scope = target === ''
@@ -134,11 +136,8 @@ export function interjectionDenied(
     if (event.type === 'reply' && event.at > lastOut) lastOut = event.at;
   }
 
-  if (lastIn > lastOut) {
+  if (lastIn > lastOut && answerWindowMs > 0 && now - lastIn < answerWindowMs) {
     return `this chat is waiting for an answer (someone spoke ${agoText(now - lastIn)} ago and she has not replied); sending now would cut in — answer it first, or leave it`;
-  }
-  if (cooldownMs > 0 && lastOut !== -Infinity && now - lastOut < cooldownMs) {
-    return `she already spoke in this chat ${agoText(now - lastOut)} ago; wait ${agoText(cooldownMs - (now - lastOut))} more`;
   }
   return '';
 }

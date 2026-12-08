@@ -68,7 +68,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
     title: '说话与打分',
     fields: [
       { key: 'speakTargets', label: '许她发消息的去处', hint: '主人私聊始终能用，这栏只加别的去处；地址写成 group:群号 或 private:QQ号，逗号分隔', kind: 'list' },
-      { key: 'speakCooldownMinutes', label: '同一聊天的发言间隔（分钟）', hint: '说过一次后这段时间内不再往同一处发；0 = 不管', kind: 'number', step: '1' },
+      { key: 'answerWindowMinutes', label: '等回答的窗口（分钟）', hint: '那里有人刚说完、她还没回时，这段窗口内算「正在对话」不插队；超过就不再拦。0 = 关掉这条闸', kind: 'number', step: '1' },
+      { key: 'outboxTtlMinutes', label: '排队最多等多久（分钟）', hint: '插队被拒时带 when_free 的会进队列，等那个聊天安静下来再发；过期作废。0 = 不排队，直接拒', kind: 'number', step: '1' },
       { key: 'scoreEnabled', label: '唤醒时给意图打分', kind: 'bool' },
       { key: 'scoreThreshold', label: '打分门槛（0-1）', kind: 'number', step: '0.05' },
       { key: 'moodEnabled', label: '按她的心情调制这一轮摆什么（不动节奏）', hint: '心情读自 dsh-aurabot-qq 的心情模块；没装它、或它没开心情模块，就跳过这一档，唤醒照常', kind: 'bool' },

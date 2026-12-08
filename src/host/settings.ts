@@ -82,8 +82,11 @@ export interface AutonomyConfig {
    * cannot stand in for a policy of our own.
    */
   speakTargets: string[];
-  /** Minutes to wait before speaking in the same chat again; 0 disables it. */
-  speakCooldownMinutes: number;
+  /**
+   * 有人说完话、她还没回时，等多久之内算「正在对话中」；过了这个窗口就不再拦。
+   * 0 = 关掉这条闸。
+   */
+  answerWindowMinutes: number;
   /** 复盘：攒够多少条判断蒸馏一次；0/关闭时完全不跑。 */
   reviewEnabled: boolean;
   reviewBatch: number;
@@ -145,7 +148,7 @@ export const DEFAULT_CONFIG: AutonomyConfig = {
   wakeModel: '',
   wakeReasoningEffort: '',
   speakTargets: [],
-  speakCooldownMinutes: 3,
+  answerWindowMinutes: 3,
   outboxTtlMinutes: 10,
   scoreEnabled: true,
   scoreThreshold: 0.5,
@@ -234,7 +237,7 @@ export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CON
     wakeModel: textOr(input.wakeModel, base.wakeModel),
     wakeReasoningEffort: textOr(input.wakeReasoningEffort, base.wakeReasoningEffort),
     speakTargets: stringArrayOr(input.speakTargets, base.speakTargets),
-    speakCooldownMinutes: Math.round(numberOr(input.speakCooldownMinutes, base.speakCooldownMinutes, 0, 120)),
+    answerWindowMinutes: Math.round(numberOr(input.answerWindowMinutes, base.answerWindowMinutes, 0, 120)),
     outboxTtlMinutes: Math.round(numberOr(input.outboxTtlMinutes, base.outboxTtlMinutes, 0, 240)),
     scoreEnabled: booleanOr(input.scoreEnabled, base.scoreEnabled),
     scoreThreshold: numberOr(input.scoreThreshold, base.scoreThreshold, 0, 1),

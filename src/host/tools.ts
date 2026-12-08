@@ -414,7 +414,7 @@ export function autonomyToolDefinitions(agent: Agent, services: ToolServices) {
         // buffer, so no extra bookkeeping is kept here.
         if (services.recentEvents !== undefined) {
           const events = parseSpeakEvents(await services.recentEvents());
-          const cuttingIn = interjectionDenied(target, events, services.now(), config.speakCooldownMinutes * 60_000);
+          const cuttingIn = interjectionDenied(target, events, services.now(), config.answerWindowMinutes * 60_000);
           if (cuttingIn !== '') return refuse(cuttingIn);
         }
         if (services.say === undefined) return json({ error: 'dsh-aurabot-qq is not available in this host, so nothing can be sent' });

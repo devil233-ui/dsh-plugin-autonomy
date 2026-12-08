@@ -245,7 +245,7 @@ export function apply(ctx: Context): void {
         item.target,
         parseSpeakEvents(await services.recentEvents()),
         Date.now(),
-        config.speakCooldownMinutes * 60_000,
+        config.answerWindowMinutes * 60_000,
       );
       if (blocked !== '') continue;
       let delivered: { ok?: boolean; message?: string } = { ok: false };

@@ -44,7 +44,8 @@ export interface ConfigView {
   wakeModel: string;
   wakeReasoningEffort: string;
   speakTargets: string[];
-  speakCooldownMinutes: number;
+  answerWindowMinutes: number;
+  outboxTtlMinutes: number;
   scoreEnabled: boolean;
   scoreThreshold: number;
   moodEnabled: boolean;

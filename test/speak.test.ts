@@ -29,33 +29,27 @@ test('speak: 不在名单里的地址被拒，并说明主人私聊仍可用', (
   assert.match(speakDenied('private:1250226509', [group]), /leave target empty/);
 });
 
-test('speak-guard: 有人在等她回答时不许发', () => {
+test('speak-guard: 窗口内有人在等她回答时不许发', () => {
   const events = [{ at: NOW - 2 * MIN, type: 'message', chatId: group }];
   assert.match(interjectionDenied(group, events, NOW, 3 * MIN), /waiting for an answer/);
 });
 
-test('speak-guard: 刚在同一个聊天说过话，冷却期内不许再发', () => {
+test('speak-guard: 等回答的窗口过了就不拦（28 分钟前的旧话不算正在对话）', () => {
+  const events = [{ at: NOW - 28 * MIN, type: 'message', chatId: group }];
+  assert.equal(interjectionDenied(group, events, NOW, 3 * MIN), '');
+});
+
+test('speak-guard: 自己刚说过话不再单独拦截', () => {
   const events = [
     { at: NOW - 20 * MIN, type: 'message', chatId: group },
     { at: NOW - 1 * MIN, type: 'reply', chatId: group },
   ];
-  assert.match(interjectionDenied(group, events, NOW, 3 * MIN), /already spoke .* wait 2m/);
-});
-
-test('speak-guard: 冷却期过了就放行', () => {
-  const events = [
-    { at: NOW - 20 * MIN, type: 'message', chatId: group },
-    { at: NOW - 10 * MIN, type: 'reply', chatId: group },
-  ];
   assert.equal(interjectionDenied(group, events, NOW, 3 * MIN), '');
 });
 
-test('speak-guard: 冷却设为 0 时只挡没回的消息', () => {
-  const replied = [
-    { at: NOW - 20 * MIN, type: 'message', chatId: group },
-    { at: NOW - 5_000, type: 'reply', chatId: group },
-  ];
-  assert.equal(interjectionDenied(group, replied, NOW, 0), '');
+test('speak-guard: 窗口设 0 时这条闸关掉', () => {
+  const events = [{ at: NOW - 5_000, type: 'message', chatId: group }];
+  assert.equal(interjectionDenied(group, events, NOW, 0), '');
 });
 
 test('speak-guard: 别的聊天的事件不算数', () => {
@@ -80,21 +74,21 @@ test('speak-guard: 事件环形状不对时退化成放行', () => {
 test('speak-guard: 空 target 只认她上次真正发出去的那条私聊', () => {
   const t0 = 1_000_000;
   const events = [
-    { at: t0, type: 'message', chatId: 'private:111' },
     { at: t0 + 1000, type: 'reply', chatId: 'private:111' },
-    { at: t0 + 5000, type: 'message', chatId: 'private:222' },
-    { at: t0 + 9000, type: 'reply', chatId: 'private:222' },
+    // 111 有人说完、她还没回；但空 target 的范围只取她上次发过话的那条（222）
+    { at: t0 + 2000, type: 'message', chatId: 'private:111' },
+    { at: t0 + 5000, type: 'reply', chatId: 'private:222' },
   ];
-  // 主人那条（222）刚说过话，冷却生效
-  assert.match(interjectionDenied('', events, t0 + 60_000, 120_000), /already spoke in this chat/);
-  // 111 有未回的消息，但空 target 只看主人那条，不因此被挡
-  assert.equal(interjectionDenied('', events, t0 + 400_000, 120_000), '');
+  assert.equal(interjectionDenied('', events, t0 + 6000, 120_000), '');
+  // 主人那条要是刚说完、她还没回，就在窗口内挡
+  const waiting = [...events, { at: t0 + 7000, type: 'message', chatId: 'private:222' }];
+  assert.match(interjectionDenied('', waiting, t0 + 8000, 120_000), /waiting for an answer/);
 });
 
 test('speak-guard: 还没有私聊记录时退回整个私聊集合（保守）', () => {
   const t0 = 1_000_000;
   const events = [{ at: t0, type: 'message', chatId: 'private:111' }];
-  assert.match(interjectionDenied('', events, t0 + 1000, 0), /waiting for an answer/);
+  assert.match(interjectionDenied('', events, t0 + 1000, 120_000), /waiting for an answer/);
 });
 
 test('markWakeSpeech：唤醒回合说的话带标记，且不重复加', () => {
