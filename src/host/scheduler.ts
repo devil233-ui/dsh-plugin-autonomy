@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Intent } from '../core/intent.js';
 import { isOpen, isOverdue, isParked, recordHit, recordMiss } from '../core/intent.js';
+import { formatLocalStamp } from '../core/schedule.js';
 import {
   isSleepingAt,
   minutesOfDay,
@@ -248,13 +249,20 @@ export class Scheduler {
       this.#deps.state.update(sessionId, (session) => {
         if (session.nextCheckAt <= now) session.nextCheckAt = now + this.#wait(config);
       });
+      this.#trace(sessionId, `跳过：静默时段，下一次 ${this.#stamp(state.nextCheckAt)}`);
       return;
     }
 
-    if (this.#dailyBudgetSpent(sessionId, now, config) || this.#tooRecentlyActive(sessionId, now, config)) {
+    const budgetSpent = this.#dailyBudgetSpent(sessionId, now, config);
+    const tooRecent = this.#tooRecentlyActive(sessionId, now, config);
+    if (budgetSpent || tooRecent) {
       this.#deps.state.update(sessionId, (session) => {
         session.nextCheckAt = now + this.#wait(config);
       });
+      this.#trace(
+        sessionId,
+        `跳过：${budgetSpent ? `今天已经掷满 ${config.maxRunsPerDay} 次` : `刚有活动（${config.minIdleMinutes} 分钟内的）`}，下一次 ${this.#stamp(now + this.#wait(config))}`,
+      );
       return;
     }
 
@@ -286,8 +294,24 @@ export class Scheduler {
       adaptive: config.adaptive,
     });
     const hit = Math.random() < probability;
+    // 掷骰本身以前不留痕：没中就是没中，事后分不清「没跑」还是「跑了没中」。
+    this.#trace(sessionId, `掷骰 p=${probability.toFixed(3)} ${hit ? '中' : '没中'}${hit ? '' : '，等下一次'}`);
     if (!hit) return;
     await this.#run(sessionId, 'random', `roll hit at p=${probability.toFixed(3)}`);
+  }
+
+  /** 排程诊断：让「跳过」和「没跑」在日志里能分开。 */
+  #trace(sessionId: string, message: string): void {
+    this.#deps.logger.info?.(`dsh-autonomy: ${sessionId} ${message}`);
+  }
+
+  #stamp(ms: number): string {
+    if (!Number.isFinite(ms) || ms <= 0) return '未安排';
+    try {
+      return formatLocalStamp(new Date(ms), this.#timeZone(this.#deps.config()));
+    } catch {
+      return new Date(ms).toISOString();
+    }
   }
 
   #dailyBudgetSpent(sessionId: string, now: number, config: AutonomyConfig): boolean {
