@@ -36,7 +36,7 @@ import { Reviewer } from './reviewer.js';
 import { WakeDriver, type SessionControllerLike } from './wake.js';
 import { registerAutonomyTools } from './tools.js';
 import { PanelService, installPanelRoutes } from './panel.js';
-import { MemoryRecall } from './recall.js';
+import { createWakeRoomPreStepHandler, MemoryRecall } from './recall.js';
 import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
 import { listRootAgents, type AgentsFacade } from './types.js';
@@ -291,6 +291,15 @@ export function apply(ctx: Context): void {
     maxChars: () => config.recallMaxChars,
     log: logger,
   });
+
+  ctx.on(
+    'agent/pre-step',
+    createWakeRoomPreStepHandler({
+      wakeSession: () => config.wakeSession,
+      recall: (query) => memoryRecall.recall(query),
+      log: logger,
+    }),
+  );
 
   // 复盘那一轮走 dsh-aurabot-qq 的系统回合（不占任何聊天），记忆走它的 memory 模块；
   // 两样都拿不到就退回确定性模板，复盘照做，只是不蒸馏。

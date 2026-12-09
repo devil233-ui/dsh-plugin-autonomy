@@ -1,4 +1,9 @@
+import type { PreStepDecision } from '@deepseek-ai/dsh-agent';
+import { boundContextSummary, createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm';
+
 import { formatRecall, type RecallSource } from '../core/recall.js';
+
+export const RECALL_SOURCE_KIND = 'plugin:dsh-autonomy:recall';
 
 /**
  * 记忆库的只读客户端。
@@ -88,4 +93,75 @@ export class MemoryRecall {
     }
   }
 
+}
+
+/** 提取用户直接发送的文本，只看 source.kind === "user"，跳过自主唤醒与系统注入消息。 */
+export function extractUserQueryText(messages: readonly UserMessage[]): string {
+  const parts: string[] = [];
+  for (const m of messages) {
+    if ((m.source as { kind?: unknown } | undefined)?.kind !== 'user') continue;
+    const content = m.content as unknown;
+    if (typeof content === 'string') {
+      if (content.trim() !== '') parts.push(content);
+      continue;
+    }
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (
+        block !== null &&
+        typeof block === 'object' &&
+        (block as { type?: unknown }).type === 'text' &&
+        typeof (block as { text?: unknown }).text === 'string'
+      ) {
+        const text = (block as { text: string }).text;
+        if (text.trim() !== '') parts.push(text);
+      }
+    }
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** 构造小房间首步自动召回上下文消息，使用独立 source.kind 避免触发 mc-inject 回填中断判定。 */
+export function createRecallMessage(memories: string): UserMessage {
+  const text = [
+    '【记忆库自动召回（仅为旧线索，与实证/当前对话/文件冲突时以实证为准，不得静默覆盖）】',
+    memories,
+  ].join('\n');
+  return createUserMessage({
+    content: [{ type: 'text', text }],
+    source: {
+      kind: RECALL_SOURCE_KIND,
+      form: 'notice',
+      summary: boundContextSummary('记忆库召回'),
+    } as unknown as UserMessage['source'],
+  });
+}
+
+export interface WakeRoomPreStepDeps {
+  wakeSession: () => string;
+  recall: (query: string) => Promise<string>;
+  minChars?: number;
+  log?: { info?(msg: string): void; debug?(msg: string): void; warn?(msg: string): void };
+}
+
+/** 小房间网页直聊每轮首步（step === 1）自动召回记忆库线索，不干扰自主唤醒与后续工具步。 */
+export function createWakeRoomPreStepHandler(deps: WakeRoomPreStepDeps) {
+  return async (
+    { agent, step, signal }: { agent: { session: { id: string } }; step: number; signal: AbortSignal },
+    next: () => Promise<PreStepDecision>,
+  ): Promise<PreStepDecision> => {
+    const decision = await next();
+    if (decision.kind !== 'enter' || signal.aborted || step !== 1) return decision;
+    const room = deps.wakeSession().trim();
+    if (!room || agent.session.id !== room) return decision;
+    if (decision.messages.some((m) => (m.source as { kind?: unknown } | undefined)?.kind === RECALL_SOURCE_KIND)) {
+      return decision;
+    }
+    const query = extractUserQueryText(decision.messages);
+    if (query.length < (deps.minChars ?? 4)) return decision;
+    const memories = await deps.recall(query).catch(() => '');
+    if (!memories || signal.aborted) return decision;
+    deps.log?.info?.(`[autonomy] 小房间召回：注入 ${memories.length} 字（${query.slice(0, 20)}）`);
+    return { ...decision, messages: [...decision.messages, createRecallMessage(memories)] };
+  };
 }
