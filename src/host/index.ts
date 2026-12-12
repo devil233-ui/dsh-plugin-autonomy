@@ -39,6 +39,7 @@ import { PanelService, installPanelRoutes } from './panel.js';
 import { createWakeRoomPreStepHandler, MemoryRecall } from './recall.js';
 import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
+import type { Wish } from '../core/wish.js';
 import { listRootAgents, type AgentsFacade } from './types.js';
 import { PLUGIN_NAME } from './framing.js';
 
@@ -104,10 +105,42 @@ export function apply(ctx: Context): void {
   // 构造好，所以这里先留一个可替换的引用。
   let drainOutboxRef: (() => Promise<void>) | undefined;
   // 日记里许下的愿望：与意图台账并列，单独一个文件，不属于任何会话。
+  // 它们不再铺进每轮唤醒提示（十几条愿望和她这一轮要做的事无关，纯占篇幅），
+  // 改成记进她的记忆库，醒来时按这一轮的素材召回，相关的才浮出来。
+  const mirrorWishToMemory = (wish: Wish): void => {
+    let bridge: { call?: (input: { module: string; method: string; args?: unknown }) => Promise<unknown> } | undefined;
+    try {
+      bridge = ctx.get('aurabot') as unknown as typeof bridge;
+    } catch {
+      bridge = undefined;
+    }
+    if (bridge === undefined || typeof bridge.call !== 'function') return;
+    const day = wish.day.trim();
+    void bridge
+      .call({
+        module: 'memory',
+        method: 'add',
+        args: {
+          text: `愿望（${day === '' ? '日记里' : day}）：${wish.text}`,
+          aboutName: '鲸屿',
+          importance: 0.6,
+          tags: ['wish'],
+          source: 'wish',
+        },
+      })
+      .then((result) => {
+        const answer = result as { ok?: boolean; message?: string } | null;
+        if (answer !== null && answer.ok === false) logger.warn(`愿望没记进记忆库：${answer.message ?? '原因不明'}`);
+      })
+      .catch((error: unknown) => {
+        logger.warn(`愿望记进记忆库失败：${error instanceof Error ? error.message : String(error)}`);
+      });
+  };
   const wishStore = new WishStore({
     file: join(dataDir, 'wishes.json'),
     now: () => Date.now(),
     log: logger,
+    onAdd: mirrorWishToMemory,
   });
   let reviewRef: (() => Promise<void>) | undefined;
   const scheduler = new Scheduler({
@@ -125,7 +158,6 @@ export function apply(ctx: Context): void {
     },
     recall: async (query) => memoryRecall.recall(query),
     mood: () => moodProbe.read(),
-    wishes: () => wishStore.list(),
     review: async () => {
       await reviewRef?.();
     },

@@ -61,3 +61,28 @@ test('WishStore：去重、划掉、落盘后能读回', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('WishStore：每记下一条才通知一次，重复与划掉都不通知', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { WishStore } = await import('../src/host/wishes.js');
+
+  const dir = mkdtempSync(join(tmpdir(), 'wish-hook-'));
+  try {
+    const seen: string[] = [];
+    let n = 0;
+    const store = new WishStore({
+      file: join(dir, 'wishes.json'),
+      now: () => 1_700_000_000_000,
+      idFactory: () => `w${(n += 1)}`,
+      onAdd: (wish) => seen.push(wish.text),
+    });
+    assert.equal(store.add({ text: '想把阳台改成能坐着看书的地方', day: '2026-12-05', source: '/srv/d.md' }).ok, true);
+    assert.equal(store.add({ text: '想把阳台改成能坐着看书的地方', day: '', source: '' }).ok, false);
+    store.drop('w1');
+    assert.deepEqual(seen, ['想把阳台改成能坐着看书的地方']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

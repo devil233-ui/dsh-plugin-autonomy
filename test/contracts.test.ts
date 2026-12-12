@@ -384,7 +384,9 @@ test('wake-memory: 召回内容进提示词，带「可能过时」的告诫', (
   assert.match(text, /she said she would hand in a version table|她说周三要交一份版本表/);
 });
 
-test('wish-contract：愿望单独成段、带原文路径，不混进意图', () => {
+test('wish-contract：愿望不进唤醒提示，改由记忆库按素材召回', () => {
+  // 2026-12-09：一栏十几条愿望每轮铺一遍，和她这一轮要干的事没关系，
+  // 所以从 framing 里整段拿掉，记录时镜像进记忆库。
   const text = renderFramingText({
     runId: 'r9',
     sessionId: 's1',
@@ -392,12 +394,11 @@ test('wish-contract：愿望单独成段、带原文路径，不混进意图', (
     now: new Date('2026-11-22T15:00:00Z'),
     openIntents: [{ text: '跟进上游 issue', kind: 'thought' }],
     timeZone: 'Asia/Shanghai',
-    wishes: [{ text: '房子里养只猫', day: '2026-11-22', source: '/srv/diary/2026-11-22.md' }],
   });
-  assert.match(text, /日记里的愿望/);
-  assert.match(text, /房子里养只猫 — \/srv\/diary\/2026-11-22\.md \(2026-11-22\)/);
-  const intentsPart = text.split('日记里的愿望')[0] ?? '';
-  assert.equal(intentsPart.includes('房子里养只猫'), false);
+  assert.equal(text.includes('日记里的愿望'), false);
+  assert.equal(text.includes('房子里养只猫'), false);
+  // 台账那条还在，别把愿望段的删除连带删掉意图。
+  assert.match(text, /跟进上游 issue/);
 });
 
 test('listRootAgents: supports 0.2.1 roots() and 0.2.2 list() while filtering child agents', () => {

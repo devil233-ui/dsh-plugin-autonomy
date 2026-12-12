@@ -22,6 +22,11 @@ export interface WishStoreDeps {
   now: () => number;
   idFactory?: () => string;
   log?: { warn(message: string): void };
+  /**
+   * 记下一条新愿望之后的通知口。愿望不再塞进每轮唤醒提示，改由这里送进记忆库，
+   * 唤醒时靠按素材召回取到——所以「记进记忆库」是记录的一部分，不另起定时任务。
+   */
+  onAdd?: (wish: Wish) => void;
 }
 
 function newId(): string {
@@ -56,6 +61,7 @@ export class WishStore {
     };
     this.#items = trimWishes([...this.#items, wish]);
     this.#flush();
+    this.#deps.onAdd?.(wish);
     return { ok: true, wish };
   }
 
