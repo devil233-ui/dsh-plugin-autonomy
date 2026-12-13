@@ -229,3 +229,46 @@ test('createWakeRoomPreStepHandler: 小房间首步注入人格对照提醒与�
   assert.equal(resReject.kind, 'reject');
   assert.equal(calls.length, 2);
 });
+
+test('createWakeRoomPreStepHandler: 开关关闭时不注入提醒，自定义文案实时生效', async () => {
+  const ac = new AbortController();
+  const userMsg = makeUserMsg('只有几个字');
+  let enabled = false;
+  let customText = '自定义每轮提醒文本';
+
+  const handler = createWakeRoomPreStepHandler({
+    wakeSession: () => 'session-wake',
+    recall: async () => '',
+    personaReminderEnabled: () => enabled,
+    personaReminderText: () => customText,
+    minChars: 20,
+  });
+
+  const offRes = await handler(
+    { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
+    async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
+  );
+  if (offRes.kind === 'enter') assert.equal(offRes.messages.length, 1);
+
+  enabled = true;
+  const onRes = await handler(
+    { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
+    async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
+  );
+  if (onRes.kind === 'enter') {
+    assert.equal(onRes.messages.length, 2);
+    const block = (onRes.messages[1].content as { type: string; text?: string }[])[0];
+    assert.equal(block.text, '自定义每轮提醒文本');
+  }
+
+  customText = '   ';
+  const fallbackRes = await handler(
+    { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
+    async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
+  );
+  if (fallbackRes.kind === 'enter') {
+    assert.equal(fallbackRes.messages.length, 2);
+    const block = (fallbackRes.messages[1].content as { type: string; text?: string }[])[0];
+    assert.match(String(block.text), /^【开口前提醒】/);
+  }
+});

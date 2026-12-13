@@ -351,6 +351,8 @@ export function apply(ctx: Context): void {
     createWakeRoomPreStepHandler({
       wakeSession: () => config.wakeSession,
       recall: (query) => memoryRecall.recall(query),
+      personaReminderEnabled: () => config.personaReminderEnabled,
+      personaReminderText: () => config.personaReminderText,
       log: logger,
     }),
   );

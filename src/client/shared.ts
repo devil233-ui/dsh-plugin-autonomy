@@ -60,6 +60,8 @@ export interface ConfigView {
   recallTimeoutMs: number;
   recallMaxChars: number;
   reviewWriteMemory: boolean;
+  personaReminderEnabled: boolean;
+  personaReminderText: string;
   enabled: boolean;
 }
 

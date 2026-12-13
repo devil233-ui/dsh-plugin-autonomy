@@ -114,6 +114,10 @@ export interface AutonomyConfig {
   recallMaxChars: number;
   /** 复盘顺手把蒸馏出的几条写回记忆库；默认关（那边现在是只读召回）。 */
   reviewWriteMemory: boolean;
+  /** 小房间每轮首步是否注入轻量人格对照提醒。 */
+  personaReminderEnabled: boolean;
+  /** 小房间人格对照提醒文案；留空回退内置默认文案。 */
+  personaReminderText: string;
   /**
    * 「冥想盆」（MemoryConstellations）的站点根，例如 `http://127.0.0.1:3100`。
    *
@@ -174,6 +178,8 @@ export const DEFAULT_CONFIG: AutonomyConfig = {
   recallTimeoutMs: 1200,
   recallMaxChars: 600,
   reviewWriteMemory: false,
+  personaReminderEnabled: true,
+  personaReminderText: '【开口前提醒】张口前先对照本会话最开头 system/message 里的人格与规则，直接对照，不要读文件。',
   mcUrl: '',
   mcPassword: '',
   enabled: true,
@@ -265,6 +271,8 @@ export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CON
     recallTimeoutMs: Math.round(numberOr(input.recallTimeoutMs, base.recallTimeoutMs, 200, 10_000)),
     recallMaxChars: Math.round(numberOr(input.recallMaxChars, base.recallMaxChars, 100, 4000)),
     reviewWriteMemory: booleanOr(input.reviewWriteMemory, base.reviewWriteMemory),
+    personaReminderEnabled: booleanOr(input.personaReminderEnabled, base.personaReminderEnabled),
+    personaReminderText: textOr(input.personaReminderText, base.personaReminderText).slice(0, 500),
     mcUrl: textOr(input.mcUrl, base.mcUrl),
     mcPassword: textOr(input.mcPassword, base.mcPassword),
     enabled: booleanOr(input.enabled, base.enabled),

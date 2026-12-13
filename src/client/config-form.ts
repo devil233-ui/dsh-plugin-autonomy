@@ -100,6 +100,8 @@ export const CONFIG_GROUPS: GroupSpec[] = [
     title: '其他',
     fields: [
       { key: 'motivation', label: '自主回合开场白', hint: '留空 = 内置；这段会整段替换内置的「这一刻做什么」', kind: 'textarea', rows: 10 },
+      { key: 'personaReminderEnabled', label: '每轮人格对照提醒', kind: 'bool', hint: '小房间网页直聊与自主唤醒首步注入一句轻量提醒，保存即热生效' },
+      { key: 'personaReminderText', label: '人格对照提醒文案', kind: 'textarea', rows: 3, hint: '留空使用内置默认文案；建议控制在 100 字以内' },
       { key: 'enabled', label: '启用', kind: 'bool' },
     ],
   },

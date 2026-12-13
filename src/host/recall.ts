@@ -143,14 +143,17 @@ export function createRecallMessage(memories: string): UserMessage {
 export interface WakeRoomPreStepDeps {
   wakeSession: () => string;
   recall: (query: string) => Promise<string>;
+  personaReminderEnabled?: () => boolean;
+  personaReminderText?: () => string;
   minChars?: number;
   log?: { info?(msg: string): void; debug?(msg: string): void; warn?(msg: string): void };
 }
 
 /** 构造小房间首步轻量人格对照提醒，使用独立 source.kind 避免触发 mc-inject 回填中断判定。 */
-export function createPersonaReminderMessage(): UserMessage {
+export function createPersonaReminderMessage(text = PERSONA_REMINDER_TEXT): UserMessage {
+  const normalized = text.trim() || PERSONA_REMINDER_TEXT;
   return createUserMessage({
-    content: [{ type: 'text', text: PERSONA_REMINDER_TEXT }],
+    content: [{ type: 'text', text: normalized }],
     source: {
       kind: PERSONA_REMINDER_SOURCE_KIND,
       form: 'notice',
@@ -174,8 +177,9 @@ export function createWakeRoomPreStepHandler(deps: WakeRoomPreStepDeps) {
     const hasReminder = decision.messages.some(
       (m) => (m.source as { kind?: unknown } | undefined)?.kind === PERSONA_REMINDER_SOURCE_KIND,
     );
-    if (!hasReminder) {
-      extra.push(createPersonaReminderMessage());
+    if (!hasReminder && deps.personaReminderEnabled?.() !== false) {
+      const reminderText = (deps.personaReminderText?.() ?? PERSONA_REMINDER_TEXT).trim() || PERSONA_REMINDER_TEXT;
+      extra.push(createPersonaReminderMessage(reminderText));
     }
 
     const hasRecall = decision.messages.some(
