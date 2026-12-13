@@ -4,6 +4,9 @@ import { boundContextSummary, createUserMessage, type UserMessage } from '@deeps
 import { formatRecall, type RecallSource } from '../core/recall.js';
 
 export const RECALL_SOURCE_KIND = 'plugin:dsh-autonomy:recall';
+export const PERSONA_REMINDER_SOURCE_KIND = 'plugin:dsh-autonomy:persona-reminder';
+export const PERSONA_REMINDER_TEXT =
+  '【开口前提醒】张口前先对照本会话最开头 system/message 里的人格与规则，直接对照，不要读文件。';
 
 /**
  * 记忆库的只读客户端。
@@ -144,7 +147,19 @@ export interface WakeRoomPreStepDeps {
   log?: { info?(msg: string): void; debug?(msg: string): void; warn?(msg: string): void };
 }
 
-/** 小房间网页直聊每轮首步（step === 1）自动召回记忆库线索，不干扰自主唤醒与后续工具步。 */
+/** 构造小房间首步轻量人格对照提醒，使用独立 source.kind 避免触发 mc-inject 回填中断判定。 */
+export function createPersonaReminderMessage(): UserMessage {
+  return createUserMessage({
+    content: [{ type: 'text', text: PERSONA_REMINDER_TEXT }],
+    source: {
+      kind: PERSONA_REMINDER_SOURCE_KIND,
+      form: 'notice',
+      summary: boundContextSummary('人格对照提醒'),
+    } as unknown as UserMessage['source'],
+  });
+}
+
+/** 小房间每轮首步（step === 1）注入轻量人格对照提醒（覆盖网页直聊与自主唤醒），并在网页直聊时自动召回记忆库线索。 */
 export function createWakeRoomPreStepHandler(deps: WakeRoomPreStepDeps) {
   return async (
     { agent, step, signal }: { agent: { session: { id: string } }; step: number; signal: AbortSignal },
@@ -154,14 +169,30 @@ export function createWakeRoomPreStepHandler(deps: WakeRoomPreStepDeps) {
     if (decision.kind !== 'enter' || signal.aborted || step !== 1) return decision;
     const room = deps.wakeSession().trim();
     if (!room || agent.session.id !== room) return decision;
-    if (decision.messages.some((m) => (m.source as { kind?: unknown } | undefined)?.kind === RECALL_SOURCE_KIND)) {
-      return decision;
+
+    const extra: UserMessage[] = [];
+    const hasReminder = decision.messages.some(
+      (m) => (m.source as { kind?: unknown } | undefined)?.kind === PERSONA_REMINDER_SOURCE_KIND,
+    );
+    if (!hasReminder) {
+      extra.push(createPersonaReminderMessage());
     }
-    const query = extractUserQueryText(decision.messages);
-    if (query.length < (deps.minChars ?? 4)) return decision;
-    const memories = await deps.recall(query).catch(() => '');
-    if (!memories || signal.aborted) return decision;
-    deps.log?.info?.(`[autonomy] 小房间召回：注入 ${memories.length} 字（${query.slice(0, 20)}）`);
-    return { ...decision, messages: [...decision.messages, createRecallMessage(memories)] };
+
+    const hasRecall = decision.messages.some(
+      (m) => (m.source as { kind?: unknown } | undefined)?.kind === RECALL_SOURCE_KIND,
+    );
+    if (!hasRecall) {
+      const query = extractUserQueryText(decision.messages);
+      if (query.length >= (deps.minChars ?? 4)) {
+        const memories = await deps.recall(query).catch(() => '');
+        if (memories && !signal.aborted) {
+          deps.log?.info?.(`[autonomy] 小房间召回：注入 ${memories.length} 字（${query.slice(0, 20)}）`);
+          extra.push(createRecallMessage(memories));
+        }
+      }
+    }
+
+    if (extra.length === 0 || signal.aborted) return decision;
+    return { ...decision, messages: [...decision.messages, ...extra] };
   };
 }

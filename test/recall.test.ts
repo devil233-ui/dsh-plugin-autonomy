@@ -14,6 +14,7 @@ import {
   createWakeRoomPreStepHandler,
   extractUserQueryText,
   MemoryRecall,
+  PERSONA_REMINDER_SOURCE_KIND,
   RECALL_SOURCE_KIND,
 } from '../src/host/recall.js';
 
@@ -119,7 +120,7 @@ test('extractUserQueryText: 只提取真实 user 消息，跳过自主唤醒消�
   assert.equal(extractUserQueryText([makeWakeMsg('只有唤醒')]), '');
 });
 
-test('createWakeRoomPreStepHandler: 小房间首步网页直聊自动注入召回，其他情况跳过', async () => {
+test('createWakeRoomPreStepHandler: 小房间首步注入人格对照提醒与直聊召回，非首步/非小房间跳过', async () => {
   const calls: string[] = [];
   const infos: string[] = [];
   const handler = createWakeRoomPreStepHandler({
@@ -134,23 +135,25 @@ test('createWakeRoomPreStepHandler: 小房间首步网页直聊自动注入召�
   const ac = new AbortController();
   const userMsg = makeUserMsg('查一下昨天小房间记录');
 
-  // 1) step === 1 且命中 wakeSession 的真实 user 消息：注入召回消息
+  // 1) step === 1 且命中 wakeSession 的真实 user 消息：同时注入人格对照提醒 + 召回消息
   const resOk = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
   );
   assert.equal(resOk.kind, 'enter');
   if (resOk.kind === 'enter') {
-    assert.equal(resOk.messages.length, 2);
-    const added = resOk.messages[1];
-    const source = added.source as { kind?: unknown; form?: unknown };
-    assert.equal(source.kind, RECALL_SOURCE_KIND);
-    assert.equal(source.form, 'notice');
+    assert.equal(resOk.messages.length, 3);
+    const reminderSrc = resOk.messages[1].source as { kind?: unknown; form?: unknown };
+    assert.equal(reminderSrc.kind, PERSONA_REMINDER_SOURCE_KIND);
+    assert.equal(reminderSrc.form, 'notice');
+    const recallSrc = resOk.messages[2].source as { kind?: unknown; form?: unknown };
+    assert.equal(recallSrc.kind, RECALL_SOURCE_KIND);
+    assert.equal(recallSrc.form, 'notice');
   }
   assert.equal(calls.length, 1);
   assert.equal(infos.length, 1);
 
-  // 2) step !== 1（例如 step === 2）：跳过，保 prompt cache
+  // 2) step !== 1（例如 step === 2）：两者均跳过，保 prompt cache
   const resStep2 = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 2, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
@@ -159,7 +162,7 @@ test('createWakeRoomPreStepHandler: 小房间首步网页直聊自动注入召�
   if (resStep2.kind === 'enter') assert.equal(resStep2.messages.length, 1);
   assert.equal(calls.length, 1);
 
-  // 3) 非 wakeSession：跳过
+  // 3) 非 wakeSession：两者均跳过
   const resOther = await handler(
     { agent: { session: { id: 'session-other' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
@@ -167,31 +170,40 @@ test('createWakeRoomPreStepHandler: 小房间首步网页直聊自动注入召�
   if (resOther.kind === 'enter') assert.equal(resOther.messages.length, 1);
   assert.equal(calls.length, 1);
 
-  // 4) 自主唤醒消息：跳过，不二次召回
+  // 4) 自主唤醒消息：注入人格对照提醒，但不触发二次召回
   const wakeMsg = makeWakeMsg('[dsh-autonomy wake] 这一轮自省内容够长');
   const resWake = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [wakeMsg] }),
   );
-  if (resWake.kind === 'enter') assert.equal(resWake.messages.length, 1);
+  if (resWake.kind === 'enter') {
+    assert.equal(resWake.messages.length, 2);
+    assert.equal((resWake.messages[1].source as { kind?: unknown }).kind, PERSONA_REMINDER_SOURCE_KIND);
+  }
   assert.equal(calls.length, 1);
 
-  // 5) 查询词过短（< 4 字）：跳过
+  // 5) 查询词过短（< 4 字）：注入人格对照提醒，跳过召回
   const shortMsg = makeUserMsg('嗯');
   const resShort = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [shortMsg] }),
   );
-  if (resShort.kind === 'enter') assert.equal(resShort.messages.length, 1);
+  if (resShort.kind === 'enter') {
+    assert.equal(resShort.messages.length, 2);
+    assert.equal((resShort.messages[1].source as { kind?: unknown }).kind, PERSONA_REMINDER_SOURCE_KIND);
+  }
   assert.equal(calls.length, 1);
 
-  // 6) recall 返回空或抛错：跳过注入
+  // 6) recall 返回空或抛错：仍注入人格对照提醒，不注入召回
   const emptyMsg = makeUserMsg('空结果问题文本');
   const resEmpty = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [emptyMsg] }),
   );
-  if (resEmpty.kind === 'enter') assert.equal(resEmpty.messages.length, 1);
+  if (resEmpty.kind === 'enter') {
+    assert.equal(resEmpty.messages.length, 2);
+    assert.equal((resEmpty.messages[1].source as { kind?: unknown }).kind, PERSONA_REMINDER_SOURCE_KIND);
+  }
   assert.equal(calls.length, 2);
 
   const throwHandler = createWakeRoomPreStepHandler({
@@ -204,9 +216,12 @@ test('createWakeRoomPreStepHandler: 小房间首步网页直聊自动注入召�
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [userMsg] }),
   );
-  if (resThrow.kind === 'enter') assert.equal(resThrow.messages.length, 1);
+  if (resThrow.kind === 'enter') {
+    assert.equal(resThrow.messages.length, 2);
+    assert.equal((resThrow.messages[1].source as { kind?: unknown }).kind, PERSONA_REMINDER_SOURCE_KIND);
+  }
 
-  // 7) decision.kind === "reject"：跳过
+  // 7) decision.kind === "reject"：两者均跳过
   const resReject = await handler(
     { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
     async (): Promise<PreStepDecision> => ({ kind: 'reject' }),
