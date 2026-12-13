@@ -91,6 +91,8 @@ dsh plugin --profile web add "https://github.com/devil233-ui/dsh-plugin-autonomy
 | `moodEnabled` | `true` | 读她的心情调制这一轮摆什么（只动阈值与条数，不动节奏） |
 | `recallSource` | `off` | 记忆召回从哪儿取：`off` / `http` / `aurabot` |
 | `recallUrl` | `""` | `http` 源用的地址，兼容 `POST /api/recall`（MC 是其中一种） |
+| `mcUrl` | `""` | 冥想盆片段写入的站点根（如 `http://127.0.0.1:3100`）；与 `mcPassword` 都填才写愿望片段 |
+| `mcPassword` | `""` | 冥想盆登录口令（MC 进程的 `LOGIN_PASSWORD`）；读召回与回填免鉴权，只有写片段要它 |
 | `recallLimit` / `recallTimeoutMs` / `recallMaxChars` | `4` / `1200` / `600` | 召回条数、超时、塞进提示的最大字数 |
 | `motivation` | `""` | 覆盖自主回合开场那段「决定做什么」的文案；留空用内置 |
 
@@ -164,7 +166,7 @@ rm -rf dist && pnpm test   # 118 个用例
 
 ## 说话与待发队列
 
-`autonomy_say` 有三道闸：主人私聊恒放行；`speakTargets` 里的群才允许发；目标聊天里有人说了话她还没回、或同一个聊天还在冷却期，一律拒。拒了可以用 `when_free` 排队，等对方安静后由调度器每轮扫描时补发，超过 `outboxTtlMinutes` 作废。真正投递走 Aurabot 出站通道，它自己的名单、试运行与总开关仍然生效。
+`autonomy_say` 有三道闸：主人私聊恒放行；`speakTargets` 里的群才允许发；目标聊天里有人说了话她还没回、且还在 `answerWindowMinutes` 窗口内，一律拒。拒了可以用 `when_free` 排队，等对方安静后由调度器每轮扫描时补发，超过 `outboxTtlMinutes` 作废。真正投递走 Aurabot 出站通道，它自己的名单、试运行与总开关仍然生效。
 
 ## 日记愿望接台账
 

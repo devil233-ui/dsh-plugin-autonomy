@@ -39,6 +39,7 @@ import { PanelService, installPanelRoutes } from './panel.js';
 import { createWakeRoomPreStepHandler, MemoryRecall } from './recall.js';
 import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
+import { createPottery } from './pottery.js';
 import type { Wish } from '../core/wish.js';
 import { listRootAgents, type AgentsFacade } from './types.js';
 import { PLUGIN_NAME } from './framing.js';
@@ -107,7 +108,28 @@ export function apply(ctx: Context): void {
   // 日记里许下的愿望：与意图台账并列，单独一个文件，不属于任何会话。
   // 它们不再铺进每轮唤醒提示（十几条愿望和她这一轮要做的事无关，纯占篇幅），
   // 改成记进她的记忆库，醒来时按这一轮的素材召回，相关的才浮出来。
+  // 冥想盆的片段写入：与 memory 模块并行，两边都记，哪边失败都不影响愿望本身
+  // 落盘。地址与口令从配置现读，改了不用重启。
+  const pottery = createPottery(
+    () => ({ url: config.mcUrl, password: config.mcPassword }),
+    (level, message) => logger[level](message),
+  );
+  const mirrorWishToPottery = (wish: Wish): void => {
+    const day = wish.day.trim();
+    const source = wish.source.trim();
+    void pottery
+      .write({
+        title: `愿望（${day === '' ? '日记里' : day}）`,
+        content: `${wish.text}${source === '' ? '' : `\n（日记原文：${source}）`}`,
+        tags: ['wish'],
+      })
+      .then((result) => {
+        if (!result.ok) logger.warn(`愿望没写进冥想盆：${result.message ?? '原因不明'}`);
+      })
+      .catch((error: unknown) => logger.warn(`愿望写进冥想盆失败：${error instanceof Error ? error.message : String(error)}`));
+  };
   const mirrorWishToMemory = (wish: Wish): void => {
+    mirrorWishToPottery(wish);
     let bridge: { call?: (input: { module: string; method: string; args?: unknown }) => Promise<unknown> } | undefined;
     try {
       bridge = ctx.get('aurabot') as unknown as typeof bridge;

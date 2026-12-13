@@ -20,7 +20,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 - `src/host/`：宿主侧接线。`index.ts` 是入口（`name` / `inject` / `apply`），`scheduler.ts` 管节律，`wake.ts` 管唤醒与等待，`panel.ts` 管 HTTP 路由。
 - `src/client/`：设置页卡片，经 `settings.section` 插槽注册；不参与 host 构建。
 - `scripts/build-client.mjs`：客户端打包，负责外套 `window.__ModuleLoader__.load` 包装。
-- `scripts/sync-diary-wishes.mjs`：把日记（aurabot `local-diary`）里的愿望同步进**愿望栏**（`wishes.json`，与台账并列、不是待办，带 `day` 与原文路径）；走面板 `wish-create` 接口，不直接改文件。`--url` 与 `--diary` 必填；`--session` 可省（愿望不绑会话，换房间不用改）。定时在 crontab，日志 `/var/log/diary-wishes.log`。愿望**不进唤醒提示**（2026-12-13 起）：`WishStore.add` 的 `onAdd` 把新愿望镜像进 aurabot `memory` 模块（`ctx.get('aurabot').call({module:'memory',method:'add',args:{text,aboutName:'鲸屿',importance:0.6,tags:['wish'],source:'wish'}})`），唤醒时靠召回取；framing 里再也不能出现愿望段，契约测试 `wish-contract` 盯着这条。
+- `scripts/sync-diary-wishes.mjs`：把日记（aurabot `local-diary`）里的愿望同步进**愿望栏**（`wishes.json`，与台账并列、不是待办，带 `day` 与原文路径）；走面板 `wish-create` 接口，不直接改文件。`--url` 与 `--diary` 必填；`--session` 可省（愿望不绑会话，换房间不用改）。定时在 crontab，日志 `/var/log/diary-wishes.log`。愿望**不进唤醒提示**（2026-12-13 起）：`WishStore.add` 的 `onAdd` 把新愿望镜像进 aurabot `memory` 模块（`ctx.get('aurabot').call({module:'memory',method:'add',args:{text,aboutName:'鲸屿',importance:0.6,tags:['wish'],source:'wish'}})`），唤醒时靠召回取；framing 里再也不能出现愿望段，契约测试 `wish-contract` 盯着这条；同一时刻还会往「冥想盆」（MemoryConstellations）写一条片段（`POST /api/memory`，`title` 为 `愿望（日期）`、`tags:['wish']`），用的是 `mcUrl` + `mcPassword`（后者是 MC 的 `LOGIN_PASSWORD`，只有写片段要登录，读召回与回填免鉴权），失败只 warn 不影响愿望落盘
 
 ## 硬约束（踩过）
 - `GET /api/dsh-autonomy/state` 的 `sessions` 是**数组**，`openIntents`/`settledIntents` 在每一行里；读顶层同名键恒为空（2026-11-23 同步脚本据此去重失效，同一批愿望被导入两次，后来按 abandoned 收尾）。

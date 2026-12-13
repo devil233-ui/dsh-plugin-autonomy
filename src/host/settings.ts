@@ -114,6 +114,16 @@ export interface AutonomyConfig {
   recallMaxChars: number;
   /** 复盘顺手把蒸馏出的几条写回记忆库；默认关（那边现在是只读召回）。 */
   reviewWriteMemory: boolean;
+  /**
+   * 「冥想盆」（MemoryConstellations）的站点根，例如 `http://127.0.0.1:3100`。
+   *
+   * 愿望除了写 aurabot 的 memory 模块，还会在这边写一条片段——那边是星座，
+   * 每条记忆带主体与引文，唤醒时 `recall_memory` 合并查 MC 就能一起召回。
+   * 与 `mcPassword` 都填才写，任一为空就不写。
+   */
+  mcUrl: string;
+  /** 冥想盆的登录口令（MC 进程的 `LOGIN_PASSWORD`）。只写片段时要它，读跟回填免鉴权。 */
+  mcPassword: string;
   /** Whether the scheduler runs at all. */
   enabled: boolean;
   /** Lines of judgement history kept per session. */
@@ -164,6 +174,8 @@ export const DEFAULT_CONFIG: AutonomyConfig = {
   recallTimeoutMs: 1200,
   recallMaxChars: 600,
   reviewWriteMemory: false,
+  mcUrl: '',
+  mcPassword: '',
   enabled: true,
   maxRuns: 20,
   maxIntents: 50,
@@ -253,6 +265,8 @@ export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CON
     recallTimeoutMs: Math.round(numberOr(input.recallTimeoutMs, base.recallTimeoutMs, 200, 10_000)),
     recallMaxChars: Math.round(numberOr(input.recallMaxChars, base.recallMaxChars, 100, 4000)),
     reviewWriteMemory: booleanOr(input.reviewWriteMemory, base.reviewWriteMemory),
+    mcUrl: textOr(input.mcUrl, base.mcUrl),
+    mcPassword: textOr(input.mcPassword, base.mcPassword),
     enabled: booleanOr(input.enabled, base.enabled),
     maxRuns: Math.round(numberOr(input.maxRuns, base.maxRuns, 1, 200)),
     maxIntents: Math.round(numberOr(input.maxIntents, base.maxIntents, 1, 500)),
