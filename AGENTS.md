@@ -89,3 +89,8 @@ DSH_HOME=/tmp/iso dsh --profile iso --port 8611 --no-open
 **台账的读必须与唤醒提示同源。** 唤醒提示由调度器**跨全部会话**聚合未收尾意图，那么 `autonomy_intents list` 也必须扫全部会话（`wakeSession` 优先、其余按 `state.sessionIds()`），并逐条标出账本归属。2026-11-20 它只读「调用会话 + 唤醒房间」，于是她在房间里被告知「三条待办」、工具里只看见一条，把另外两条当成历史结论，连续两轮判 `no_action`。改动见 `d17c063`，契约测试 `test/ledger.test.ts`。
 
 **客户端是 flex 列布局，列表会被静默裁行。** `.da-page`/`.da-body` 是 `display:flex; flex-direction:column`，列表作为 flex 子项默认 `flex-shrink:1`，空间不够时被压到剩余高度再 `overflow:hidden` 裁掉，分页器仍显示「共 16 条 · 第 1/1 页」——看着像只取了 5 条，其实是布局。`.da-body>*{flex-shrink:0;}` 与 `.da-list{flex:none;}` 已在 `src/client/shared.ts` 里钉住，新版块别再把这两条规则删掉。
+
+## 2026-12-09 ~ 12-13 召回与人格提醒演进
+
+- **小房间网页直聊自动召回**（`f5e83f1`）：`src/host/recall.ts` 的 `createWakeRoomPreStepHandler` 在小房间网页直聊回合首步（`agent/pre-step`，`step === 1`）自动查询记忆库并注入上下文（`source.kind = 'plugin:dsh-autonomy:recall'`）。
+- **每轮人格对照提醒**（`cb0ef93` / `78ffe10`）：小房间网页直聊与自主唤醒首步均注入 `personaReminder`（提示先对照本会话开头 `system/message` 里的身份与规则），可在面板「其他」分区通过 `personaReminderEnabled` 与 `personaReminderText` 热保存配置。
