@@ -17,7 +17,7 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 ## 目录职责
 
 - `src/core/`：纯逻辑，不得 import 任何 `@deepseek-ai/*`。调度数学、意图状态机、run 生命周期都在这里，靠 `test/core.test.ts` 兜底。
-- `src/host/`：宿主侧接线。`index.ts` 是入口（`name` / `inject` / `apply`），`scheduler.ts` 管节律，`wake.ts` 管唤醒与等待，`panel.ts` 管 HTTP 路由。
+- `src/host/`：宿主侧接线。`index.ts` 是入口（`name` / `inject` / `apply`），`scheduler.ts` 管节律，`wake.ts` 管唤醒与等待，`recall.ts` 管小房间首步自动召回与 `personaReminder` 注入，`panel.ts` 管 HTTP 路由。
 - `src/client/`：设置页卡片，经 `settings.section` 插槽注册；不参与 host 构建。
 - `scripts/build-client.mjs`：客户端打包，负责外套 `window.__ModuleLoader__.load` 包装。
 - `scripts/sync-diary-wishes.mjs`：把日记（aurabot `local-diary`）里的愿望同步进**愿望栏**（`wishes.json`，与台账并列、不是待办，带 `day` 与原文路径）；走面板 `wish-create` 接口，不直接改文件。`--url` 与 `--diary` 必填；`--session` 可省（愿望不绑会话，换房间不用改）。定时在 crontab，日志 `/var/log/diary-wishes.log`。愿望**不进唤醒提示**（2026-12-13 起）：`WishStore.add` 的 `onAdd` 把新愿望镜像进 aurabot `memory` 模块（`ctx.get('aurabot').call({module:'memory',method:'add',args:{text,aboutName:'鲸屿',importance:0.6,tags:['wish'],source:'wish'}})`），唤醒时靠召回取；framing 里再也不能出现愿望段，契约测试 `wish-contract` 盯着这条；同一时刻还会往「冥想盆」（MemoryConstellations）写一条片段（`POST /api/memory`，`title` 为 `愿望（日期）`、`tags:['wish']`），用的是 `mcUrl` + `mcPassword`（后者是 MC 的 `LOGIN_PASSWORD`，只有写片段要登录，读召回与回填免鉴权），失败只 warn 不影响愿望落盘
@@ -89,8 +89,3 @@ DSH_HOME=/tmp/iso dsh --profile iso --port 8611 --no-open
 **台账的读必须与唤醒提示同源。** 唤醒提示由调度器**跨全部会话**聚合未收尾意图，那么 `autonomy_intents list` 也必须扫全部会话（`wakeSession` 优先、其余按 `state.sessionIds()`），并逐条标出账本归属。2026-11-20 它只读「调用会话 + 唤醒房间」，于是她在房间里被告知「三条待办」、工具里只看见一条，把另外两条当成历史结论，连续两轮判 `no_action`。改动见 `d17c063`，契约测试 `test/ledger.test.ts`。
 
 **客户端是 flex 列布局，列表会被静默裁行。** `.da-page`/`.da-body` 是 `display:flex; flex-direction:column`，列表作为 flex 子项默认 `flex-shrink:1`，空间不够时被压到剩余高度再 `overflow:hidden` 裁掉，分页器仍显示「共 16 条 · 第 1/1 页」——看着像只取了 5 条，其实是布局。`.da-body>*{flex-shrink:0;}` 与 `.da-list{flex:none;}` 已在 `src/client/shared.ts` 里钉住，新版块别再把这两条规则删掉。
-
-## 2026-12-09 ~ 12-13 召回与人格提醒演进
-
-- **小房间网页直聊自动召回**（`f5e83f1`）：`src/host/recall.ts` 的 `createWakeRoomPreStepHandler` 在小房间网页直聊回合首步（`agent/pre-step`，`step === 1`）自动查询记忆库并注入上下文（`source.kind = 'plugin:dsh-autonomy:recall'`）。
-- **每轮人格对照提醒**（`cb0ef93` / `78ffe10`）：小房间网页直聊与自主唤醒首步均注入 `personaReminder`（提示先对照本会话开头 `system/message` 里的身份与规则），可在面板「其他」分区通过 `personaReminderEnabled` 与 `personaReminderText` 热保存配置。
