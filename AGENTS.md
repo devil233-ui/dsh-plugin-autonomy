@@ -43,6 +43,8 @@ pnpm test          # tsc -p tsconfig.json（含 client 与 test）+ node --test 
 
    **2026-12-07 补：面板上切 preset 同样不生效。** 它只写一条 `agent-preset/selected`（会话头跟着改），内存里那个旧 agent 不重建，后面几轮仍是旧提示词；判据与两条修法见服务器 `/root/DSH/AGENTS.md`「DSH 提示词与 preset：怎么判断真生效」。
 
+16. **唤醒模型写的是会话级选择**。`wakeModel` 要落到 `agent.model.select({ provider, model, reasoningEffort? })`（`@deepseek-ai/dsh-agent/src/model-selection.ts`）：它会往会话追加 `model/selection`，持久生效，网页里房间显示的模型也跟着它；留空时选回 `agentDefaultModel.currentSelection()`，否则上次选过的模型会一直留在会话里。宿主 0.2.2-rc.2 没有 `sessionController.selectForNextRequest`，2026-12-15 前的实现调的就是这个不存在的方法，`wakeModel` 因此从未生效。
+
 ## 与 aurabot 的边界
 
 群会话能拿到哪些工具，由 dsh-aurabot-qq 的 `groupGates` 决定：`applyGroupGate` 定义在 `chat/hub.js:225`，挂载群会话时先收起（`:1244`），之后**只在每条 QQ 消息进来时**按发送者重算一次（`:3348` 调 `turnSendersAllTools`，判据是主人 / 无发送者且 `group.timerAsOwner` / 每个发送者都在 `capabilityAllow.tools` 里）。DSH 的 `tools.restrict` 是**取交集**、没有反向解锁的 API，插件侧只能收紧，放不开别人收的闸。

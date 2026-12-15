@@ -82,3 +82,48 @@ test('wake-guard：认不出的对象一律不算 agent，退回 resume 那条�
   assert.equal(resumed, 1);
   assert.equal(outcome.status, 'ok');
 });
+
+// ── 唤醒模型 ────────────────────────────────────────────────────────────
+// 2026-12-15：真实宿主里 `sessionController.selectForNextRequest` 根本不存在，
+// 配了 `wakeModel` 也被每次忽略（今天一轮轮全是宿主默认）。宿主真正的接口是
+// `agent.model.select()`；它是会话级持久选择，网页里房间显示的模型也跟着它。
+
+function agentWithModel(select: (selection: unknown) => void) {
+  return { ...fakeAgent('s1'), model: { select } };
+}
+
+test('wake model：配了就在唤醒前写进会话（agent.model.select 收到 provider/model/effort）', async () => {
+  const picks: unknown[] = [];
+  const agent = agentWithModel((selection) => picks.push(selection));
+  const driver = makeDriver({
+    agents: { get: () => undefined, resume: async () => ({ agent: agent as never, dispose: async () => {} }), roots: () => [] },
+    wakeModel: () => ({ provider: 'sub2', model: 'gpt-6.3-astra', reasoningEffort: 'medium' }),
+    hostDefaultModel: () => ({ provider: 'wb', model: 'cn:deepseek-v4.1-flash', reasoningEffort: 'max' }),
+  });
+  const outcome = await driver.wake(request);
+  assert.equal(outcome.status, 'ok');
+  assert.deepEqual(picks, [{ provider: 'sub2', model: 'gpt-6.3-astra', reasoningEffort: 'medium' }]);
+});
+
+test('wake model：留空时选回宿主默认，不让上次选过的模型留在会话里', async () => {
+  const picks: unknown[] = [];
+  const agent = agentWithModel((selection) => picks.push(selection));
+  const driver = makeDriver({
+    agents: { get: () => undefined, resume: async () => ({ agent: agent as never, dispose: async () => {} }), roots: () => [] },
+    hostDefaultModel: () => ({ provider: 'wb', model: 'cn:deepseek-v4.1-flash', reasoningEffort: 'max' }),
+  });
+  const outcome = await driver.wake(request);
+  assert.equal(outcome.status, 'ok');
+  assert.deepEqual(picks, [{ provider: 'wb', model: 'cn:deepseek-v4.1-flash', reasoningEffort: 'max' }]);
+});
+
+test('wake model：agent 上没有 model.select 时记 warn，唤醒照常完成', async () => {
+  const warnings: string[] = [];
+  const driver = makeDriver({
+    logger: { warn(message: string) { warnings.push(message) } },
+    wakeModel: () => ({ provider: 'sub2', model: 'gpt-6.3-astra' }),
+  });
+  const outcome = await driver.wake(request);
+  assert.equal(outcome.status, 'ok');
+  assert.match(warnings.join('\n'), /wake model sub2\/gpt-6\.3-astra ignored: agent has no model\.select/);
+});

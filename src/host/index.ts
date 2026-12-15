@@ -88,6 +88,33 @@ export function apply(ctx: Context): void {
     timeZone,
     speakTargets: () => config.speakTargets,
     wakeModel: () => parseWakeModel(config.wakeModel, config.wakeReasoningEffort),
+    // wakeModel 留空时选回宿主当前的默认模型，否则上一次显式选过的模型会留在会话里。
+    hostDefaultModel: () => {
+      try {
+        const service = ctx.get('agentDefaultModel') as unknown as
+          | { currentSelection?: () => { provider?: unknown; model?: unknown; reasoningEffort?: unknown } }
+          | undefined;
+        const current = service?.currentSelection?.();
+        if (
+          current === undefined
+          || typeof current.provider !== 'string'
+          || typeof current.model !== 'string'
+          || current.provider === ''
+          || current.model === ''
+        ) {
+          return undefined;
+        }
+        return {
+          provider: current.provider,
+          model: current.model,
+          ...(typeof current.reasoningEffort === 'string' && current.reasoningEffort !== ''
+            ? { reasoningEffort: current.reasoningEffort }
+            : {}),
+        };
+      } catch {
+        return undefined;
+      }
+    },
     logger,
     // 冷会话按控制器恢复，才带得上预设与模型；取不到就退回裸 resume。
     sessionController: () => {

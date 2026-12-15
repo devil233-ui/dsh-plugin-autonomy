@@ -49,9 +49,12 @@ export interface WakeDeps {
   sessionController?: () => SessionControllerLike | undefined;
   /**
    * 这一轮用哪个模型：`provider/model`（＋可选推理强度）。undefined＝跟随宿主默认。
-   * 只在唤醒这一轮生效，不写回会话，也不改别处。
+   * 写成会话级选择（`agent.model.select`），房间以后各轮与网页里显示的模型都跟着它；
+   * 留空时由 `hostDefaultModel` 选回宿主当前的默认。
    */
   wakeModel?: () => WakeModelPick | undefined;
+  /** 宿主现在的默认模型；`wakeModel` 留空时用它把会话选回去。 */
+  hostDefaultModel?: () => WakeModelPick | undefined;
   timeZone: string;
   /** Where autonomy_say may send this turn; read fresh so a panel edit applies at once. */
   speakTargets?: () => readonly string[];
@@ -69,8 +72,11 @@ export interface WakeDeps {
 /** 只需要恢复会话这一件事，别把宿主内部类型引进插件。 */
 export interface SessionControllerLike {
   resolveAgent(sessionId: string): Promise<unknown>;
-  /** 会话级模型选择：只作用于下一次请求，宿主会在装配时消费掉。 */
-  selectForNextRequest?(agent: unknown, selection: WakeModelPick): void;
+}
+
+/** 宿主 Agent 上的模型选择面（`@deepseek-ai/dsh-agent` 的 AgentModel）。 */
+export interface AgentModelLike {
+  select(selection: WakeModelPick): void;
 }
 
 const DEFAULT_MAX_TURN_MS = 15 * 60 * 1000;
@@ -145,20 +151,26 @@ export class WakeDriver {
     }
   }
 
-  /** 只作用于这一轮；控制器不在或选择被拒时留一条 warn，照旧用宿主默认。 */
+  /**
+   * 把这一轮用的模型写成会话的选择（`agent.model.select`，持久生效，网页里的房间
+   * 也跟着显示它）。`wakeModel` 留空时选回宿主当前的默认模型，否则上次选过的会
+   * 一直留在会话里。agent 上没有这个面、或 select 抛错时，记一条 warn，照旧用会话
+   * 原来的模型。
+   */
   #applyModel(agent: LiveAgent): void {
-    const pick = this.#deps.wakeModel?.();
+    const wanted = this.#deps.wakeModel?.();
+    const pick = wanted ?? this.#deps.hostDefaultModel?.();
     if (pick === undefined) return;
-    const controller = this.#deps.sessionController?.();
-    if (controller === undefined || typeof controller.selectForNextRequest !== 'function') {
-      this.#deps.logger.warn(`wake model ${describeWakeModel(pick)} ignored: sessionController has no selectForNextRequest`);
+    const surface = (agent as { model?: Partial<AgentModelLike> }).model;
+    if (surface === undefined || typeof surface.select !== 'function') {
+      this.#deps.logger.warn(`wake model ${describeWakeModel(wanted)} ignored: agent has no model.select`);
       return;
     }
     try {
-      controller.selectForNextRequest(agent, pick);
+      surface.select(pick);
     } catch (error) {
       this.#deps.logger.warn(
-        `wake model ${describeWakeModel(pick)} rejected: ${error instanceof Error ? error.message : String(error)}`,
+        `wake model ${describeWakeModel(wanted)} rejected: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
