@@ -10,6 +10,7 @@ import * as React from 'react';
 import type { ReactElement } from 'react';
 
 import { effortsFor, type ModelChoice } from '../core/model.js';
+import { performConfigSave } from './config-save.js';
 import type { ConfigView } from './shared.js';
 
 type FieldKind = 'number' | 'text' | 'textarea' | 'list' | 'bool' | 'select' | 'model' | 'effort';
@@ -150,18 +151,23 @@ export function ConfigForm(props: {
 }): ReactElement {
   const [draft, setDraft] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
+  const [saveNotice, setSaveNotice] = React.useState<{ ok: boolean; text: string } | null>(null);
   const dirty = Object.keys(draft).length > 0;
 
   const touch = (key: string, value: string): void => {
     setDraft((current) => ({ ...current, [key]: value }));
+    setSaveNotice(null);
   };
 
   const save = (): void => {
     if (!dirty) return;
     setSaving(true);
-    void Promise.resolve(props.onSave(buildPatch(draft)))
-      .then(() => setDraft({}))
-      .finally(() => setSaving(false));
+    setSaveNotice(null);
+    void performConfigSave(
+      () => props.onSave(buildPatch(draft)),
+      () => { setDraft({}); setSaveNotice({ ok: true, text: '配置已保存' }); },
+      (message) => setSaveNotice({ ok: false, text: `保存失败，修改仍保留：${message}` }),
+    ).finally(() => setSaving(false));
   };
 
   const renderField = (spec: FieldSpec): ReactElement => {
@@ -261,8 +267,9 @@ export function ConfigForm(props: {
     React.createElement('div', { className: 'da-row' },
       React.createElement('button', { className: 'da-btn primary', disabled: props.disabled === true || saving || !dirty, onClick: save }, dirty ? '保存配置' : '没有改动'),
       dirty
-        ? React.createElement('button', { className: 'da-btn', disabled: saving, onClick: () => setDraft({}) }, '撤销修改')
+        ? React.createElement('button', { className: 'da-btn', disabled: saving, onClick: () => { setDraft({}); setSaveNotice(null); } }, '撤销修改')
         : null,
+      saveNotice === null ? null : React.createElement('span', { className: saveNotice.ok ? 'da-save-status da-save-ok' : 'da-save-status da-err', role: 'status', 'aria-live': 'polite' }, saveNotice.text),
       React.createElement('span', { className: 'da-hint' }, '保存后立刻生效：节奏改动会重排下一次掷骰。'),
     ),
   );

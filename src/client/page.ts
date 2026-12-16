@@ -183,13 +183,15 @@ export function AutonomyPage(): ReactElement {
     };
   }, [runsUrl]);
 
-  const act = React.useCallback(async (body: Record<string, unknown>, sessionId?: string) => {
+  const act = React.useCallback(async (body: Record<string, unknown>, sessionId?: string): Promise<boolean> => {
     setBusy(true);
     try {
       setSnapshot(await postAction(body, sessionId));
       setError(null);
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -527,7 +529,8 @@ export function AutonomyPage(): ReactElement {
           models: snapshot.models ?? [],
           disabled: busy,
           onSave: async (patch: Record<string, unknown>) => {
-            await act({ type: 'configure', patch });
+            const saved = await act({ type: 'configure', patch });
+            if (!saved) throw new Error('保存未成功；请查看页面提示，修改仍保留。');
           },
         }),
         React.createElement('div', { className: 'da-hint' }, '这里和设置页改的是同一份配置；顺手存一下不会重排别的东西。'),

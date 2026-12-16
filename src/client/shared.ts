@@ -310,6 +310,8 @@ const CSS = `
 .da-meta{font-size:11px;color:var(--da-text-3);white-space:nowrap;}
 .da-empty{padding:26px 14px;text-align:center;font-size:12px;color:var(--da-text-3);border:1px dashed var(--da-border);border-radius:12px;}
 .da-err{font-size:12px;color:var(--da-bad);word-break:break-word;}
+.da-save-status{font-size:12px;line-height:1.4;}
+.da-save-ok{color:var(--da-good);}
 .da-pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;font-size:12px;color:var(--da-text-2);}
 .da-sched{display:flex;flex-direction:column;gap:10px;}
 .da-sched-row{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--da-border);border-radius:12px;}
