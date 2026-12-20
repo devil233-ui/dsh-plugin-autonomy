@@ -195,6 +195,8 @@ export interface PanelServiceDeps {
   isLive(sessionId: string): boolean;
   /** Create a fresh session for her own room and return its id. */
   createWakeSession?: () => Promise<string>;
+  /** 保存配置后立刻把唤醒模型/强度写进房间；缺省时只等下一次唤醒。 */
+  syncWakeModel?: (sessionId: string) => Promise<unknown>;
   /** 愿望（日记里许下的，不是待办）。缺省时面板不显示这一栏。 */
   wishes?: WishStore;
   /** 模型目录：只给配置表单的下拉框用，读不到就当空。 */
@@ -375,6 +377,14 @@ export class PanelService {
           saveConfig(this.#deps.dataDir, next);
           this.#deps.setConfig(next);
           this.#deps.scheduler.rescheduleAll(now);
+          // 面板保存了就立刻写进房间：网页里显示的模型/强度跟着变，不用等下一次唤醒。
+          if (this.#deps.syncWakeModel !== undefined && next.wakeSession !== '') {
+            try {
+              await this.#deps.syncWakeModel(next.wakeSession);
+            } catch (error) {
+              this.#deps.log(`wake model sync failed: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          }
           break;
         }
         case 'create-wake-session': {

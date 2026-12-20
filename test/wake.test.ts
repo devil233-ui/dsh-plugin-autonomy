@@ -127,3 +127,27 @@ test('wake model：agent 上没有 model.select 时记 warn，唤醒照常完成
   assert.equal(outcome.status, 'ok');
   assert.match(warnings.join('\n'), /wake model sub2\/gpt-6\.3-astra ignored: agent has no model\.select/);
 });
+
+test('wake model：面板保存时立刻写进房间（syncModel 不等唤醒）', async () => {
+  const picks: unknown[] = [];
+  const agent = agentWithModel((selection) => picks.push(selection));
+  const driver = makeDriver({
+    agents: { get: () => agent as never, resume: async () => ({ agent: agent as never, dispose: async () => {} }), roots: () => [] },
+    wakeModel: () => ({ provider: 'sub2', model: 'gpt-6-luna', reasoningEffort: 'xhigh' }),
+  });
+  const ok = await driver.syncModel('s1');
+  assert.equal(ok, true);
+  assert.deepEqual(picks, [{ provider: 'sub2', model: 'gpt-6-luna', reasoningEffort: 'xhigh' }]);
+});
+
+test('wake model：syncModel 拿不到房间时记 warn，不抛错', async () => {
+  const warnings: string[] = [];
+  const driver = makeDriver({
+    logger: { warn(message: string) { warnings.push(message) } },
+    agents: { get: () => undefined, resume: async () => { throw new Error('unused'); }, roots: () => [] },
+    wakeModel: () => ({ provider: 'sub2', model: 'gpt-6-luna', reasoningEffort: 'xhigh' }),
+  });
+  const ok = await driver.syncModel('s1');
+  assert.equal(ok, false);
+  assert.match(warnings.join('\n'), /wake model not synced to s1/);
+});

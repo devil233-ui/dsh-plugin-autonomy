@@ -155,23 +155,46 @@ export class WakeDriver {
    * 把这一轮用的模型写成会话的选择（`agent.model.select`，持久生效，网页里的房间
    * 也跟着显示它）。`wakeModel` 留空时选回宿主当前的默认模型，否则上次选过的会
    * 一直留在会话里。agent 上没有这个面、或 select 抛错时，记一条 warn，照旧用会话
-   * 原来的模型。
+   * 原来的模型。返回是否真的调用了 select。
    */
-  #applyModel(agent: LiveAgent): void {
+  #applyModel(agent: LiveAgent): boolean {
     const wanted = this.#deps.wakeModel?.();
     const pick = wanted ?? this.#deps.hostDefaultModel?.();
-    if (pick === undefined) return;
+    if (pick === undefined) return false;
     const surface = (agent as { model?: Partial<AgentModelLike> }).model;
     if (surface === undefined || typeof surface.select !== 'function') {
       this.#deps.logger.warn(`wake model ${describeWakeModel(wanted)} ignored: agent has no model.select`);
-      return;
+      return false;
     }
     try {
       surface.select(pick);
+      return true;
     } catch (error) {
       this.#deps.logger.warn(
         `wake model ${describeWakeModel(wanted)} rejected: ${error instanceof Error ? error.message : String(error)}`,
       );
+      return false;
+    }
+  }
+
+  /**
+   * 立刻把配置里的唤醒模型/强度写进房间（面板保存配置时调用）：网页里的模型选择
+   * 跟着变，不用等到下一次唤醒。房间是冷的就按唤醒同一条路恢复它。失败只记 warn，
+   * 下一次唤醒还会再设一次。
+   */
+  async syncModel(sessionId: string): Promise<boolean> {
+    try {
+      const resolved = await this.#resolve(sessionId);
+      if (resolved.agent === undefined) {
+        this.#deps.logger.warn(`wake model not synced to ${sessionId}: ${resolved.error ?? 'session unavailable'}`);
+        return false;
+      }
+      return this.#applyModel(resolved.agent);
+    } catch (error) {
+      this.#deps.logger.warn(
+        `wake model not synced to ${sessionId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
     }
   }
 

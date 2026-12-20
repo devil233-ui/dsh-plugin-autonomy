@@ -266,6 +266,7 @@ export function apply(ctx: Context): void {
     log: (message: string) => logger.info(message),
     listModels: () => modelDirectory.list(),
     modelNotes: () => modelDirectory.notes(),
+    syncWakeModel: (sessionId: string) => driver.syncModel(sessionId),
   });
   const disposePanel = installPanelRoutes(ctx, panel);
 
