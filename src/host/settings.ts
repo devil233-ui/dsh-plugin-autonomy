@@ -221,7 +221,7 @@ function stringArrayOr(value: unknown, fallback: string[]): string[] {
 export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CONFIG): AutonomyConfig {
   const input = (raw ?? {}) as Record<string, unknown>;
   const adaptiveRaw = (input.adaptive ?? {}) as Record<string, unknown>;
-  const mode = input.mode === 'adaptive' ? 'adaptive' : 'fixed';
+  const mode = input.mode === 'adaptive' ? 'adaptive' : input.mode === 'fixed' ? 'fixed' : base.mode;
   const sleepWindows = stringArrayOr(input.sleepWindows, base.sleepWindows);
 
   // Reject a malformed window list outright instead of silently ignoring it:
@@ -265,7 +265,7 @@ export function normalizeConfig(raw: unknown, base: AutonomyConfig = DEFAULT_CON
     reviewMinGapMinutes: Math.round(numberOr(input.reviewMinGapMinutes, base.reviewMinGapMinutes, 0, 1440)),
     reviewMaxInputTokens: Math.round(numberOr(input.reviewMaxInputTokens, base.reviewMaxInputTokens, 512, 65536)),
     reviewMaxOutputTokens: Math.round(numberOr(input.reviewMaxOutputTokens, base.reviewMaxOutputTokens, 128, 8192)),
-    recallSource: normalizeRecallSource(input.recallSource, input.recallEnabled, input.recallUrl),
+    recallSource: input.recallSource === undefined && input.recallEnabled === undefined ? base.recallSource : normalizeRecallSource(input.recallSource, input.recallEnabled, input.recallUrl),
     recallUrl: textOr(input.recallUrl, base.recallUrl),
     recallLimit: Math.round(numberOr(input.recallLimit, base.recallLimit, 1, 20)),
     recallTimeoutMs: Math.round(numberOr(input.recallTimeoutMs, base.recallTimeoutMs, 200, 10_000)),

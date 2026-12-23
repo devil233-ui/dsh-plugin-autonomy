@@ -9,7 +9,7 @@ import { test } from 'node:test';
 
 import { PanelService } from '../src/host/panel.js';
 import type { Scheduler } from '../src/host/scheduler.js';
-import { normalizeConfig, type AutonomyConfig } from '../src/host/settings.js';
+import { DEFAULT_CONFIG, normalizeConfig, type AutonomyConfig } from '../src/host/settings.js';
 import type { StateStore } from '../src/host/state.js';
 
 function makePanel(syncWakeModel?: (sessionId: string) => Promise<unknown>) {
@@ -59,4 +59,15 @@ test('panel configure：同步房间失败不影响保存', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('normalizeConfig：partial patch 未传 recallSource/mode 时保留 base 值，显式传入仍覆盖', () => {
+  const base: AutonomyConfig = { ...DEFAULT_CONFIG, recallSource: 'http', mode: 'adaptive' };
+  const preserved = normalizeConfig({ wakeModel: 'sub2/gpt-6.3-astra' }, base);
+  assert.equal(preserved.recallSource, 'http');
+  assert.equal(preserved.mode, 'adaptive');
+
+  const explicit = normalizeConfig({ recallSource: 'off', mode: 'fixed' }, base);
+  assert.equal(explicit.recallSource, 'off');
+  assert.equal(explicit.mode, 'fixed');
 });
