@@ -109,3 +109,49 @@ test('WakeChatlog：游标推进防重复写入；切换 sessionId 后同日仍�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('extractChatlogEntries：识别 message.source 与 [dsh-autonomy wake] 并过滤宿主注入提示', () => {
+  const events = [
+    {
+      seq: 0,
+      time: BASE,
+      type: 'user/message',
+      data: { message: { source: { kind: 'system' }, content: [{ type: 'text', text: '[dsh-autonomy wake 1f2f3cb018d3 random] ...' }] } },
+    },
+    {
+      seq: 1,
+      time: BASE + 1000,
+      type: 'user/message',
+      data: { message: { source: { kind: 'persona-reminder' }, content: [{ type: 'text', text: '【开口前提醒】...' }] } },
+    },
+    {
+      seq: 2,
+      time: BASE + 2000,
+      type: 'user/message',
+      data: { message: { content: [{ type: 'text', text: 'Time sampled while preparing turn 97' }] } },
+    },
+    {
+      seq: 3,
+      time: BASE + 3000,
+      type: 'user/message',
+      data: { message: { content: [{ type: 'text', text: '[model changed: assistant turns above this point]' }] } },
+    },
+    {
+      seq: 4,
+      time: BASE + 4000,
+      type: 'user/message',
+      data: { message: { content: [{ type: 'text', text: '<system-reminder> Updated info' }] } },
+    },
+    {
+      seq: 5,
+      time: BASE + 5000,
+      type: 'user/message',
+      data: { message: { source: { kind: 'user' }, content: [{ type: 'text', text: '这是真实主人消息' }] } },
+    },
+  ];
+  const { entries } = extractChatlogEntries(events, 0, 'sess-x', BASE);
+  assert.deepEqual(entries.map((e) => [e.who, e.text]), [
+    ['system', '[自主唤醒]'],
+    ['devil', '这是真实主人消息'],
+  ]);
+});

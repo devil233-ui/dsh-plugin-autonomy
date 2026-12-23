@@ -81,9 +81,30 @@ export function dayKeyInZone(ms: number, timeZone: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const INJECTED_BOILERPLATE_PREFIXES = [
+  'Time sampled while preparing',
+  '【开口前提醒】',
+  '【记忆库自动召回',
+  '<system-reminder>',
+  'Untrusted reference material',
+  '[model changed:',
+  '[not retained]',
+  '[SCHEDULE ',
+  'Current runtime context.',
+  'background job ',
+];
+
 function isWakeFraming(source: Record<string, unknown>, text: string): boolean {
   if (source.kind === 'notice') return true;
-  return text.startsWith('【自主') || text.startsWith('自主唤醒');
+  return (
+    text.startsWith('[dsh-autonomy wake') ||
+    text.startsWith('【自主') ||
+    text.startsWith('自主唤醒')
+  );
+}
+
+function isInjectedBoilerplate(text: string): boolean {
+  return INJECTED_BOILERPLATE_PREFIXES.some((prefix) => text.startsWith(prefix));
 }
 
 /**
@@ -119,12 +140,14 @@ export function extractChatlogEntries(
 
     const t = eventTimeOf(event, now);
     if (role === 'user') {
-      const source = (data.source ?? {}) as Record<string, unknown>;
+      const source = (message.source ?? data.source ?? {}) as Record<string, unknown>;
       if (isWakeFraming(source, rawText)) {
         entries.push({ t, chatId: WAKE_CHAT_ID, sessionId, who: 'system', text: '[自主唤醒]' });
-      } else {
-        entries.push({ t, chatId: WAKE_CHAT_ID, sessionId, who: 'devil', text: rawText.slice(0, MAX_TEXT_CHARS) });
+        continue;
       }
+      if (source.kind !== undefined && source.kind !== 'user') continue;
+      if (isInjectedBoilerplate(rawText)) continue;
+      entries.push({ t, chatId: WAKE_CHAT_ID, sessionId, who: 'devil', text: rawText.slice(0, MAX_TEXT_CHARS) });
       continue;
     }
 
