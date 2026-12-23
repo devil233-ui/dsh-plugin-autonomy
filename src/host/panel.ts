@@ -197,6 +197,8 @@ export interface PanelServiceDeps {
   createWakeSession?: () => Promise<string>;
   /** 保存配置后立刻把唤醒模型/强度写进房间；缺省时只等下一次唤醒。 */
   syncWakeModel?: (sessionId: string) => Promise<unknown>;
+  /** 唤醒落点切换后归档旧会话；缺省或失败时不影响保存。 */
+  archiveSession?: (sessionId: string) => Promise<unknown>;
   /** 愿望（日记里许下的，不是待办）。缺省时面板不显示这一栏。 */
   wishes?: WishStore;
   /** 模型目录：只给配置表单的下拉框用，读不到就当空。 */
@@ -359,6 +361,17 @@ export class PanelService {
     return { total: filtered.length, offset, limit, rows: filtered.slice(offset, offset + limit), outcomes, triggers };
   }
 
+  async #archivePreviousWakeSession(previous: string, next: string): Promise<void> {
+    const prevId = previous.trim();
+    const nextId = next.trim();
+    if (this.#deps.archiveSession === undefined || prevId === '' || nextId === '' || prevId === nextId) return;
+    try {
+      await this.#deps.archiveSession(prevId);
+    } catch (error) {
+      this.#deps.log(`archive previous wake session failed (${prevId}): ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   async action(raw: unknown, focus?: string): Promise<{ ok: true; snapshot: PanelSnapshot } | { ok: false; error: { code: string; message: string } }> {
     const body = (raw ?? {}) as Record<string, unknown>;
     const type = typeof body['type'] === 'string' ? body['type'] : '';
@@ -373,10 +386,12 @@ export class PanelService {
         case 'configure': {
           const patch = body['patch'];
           if (patch === null || typeof patch !== 'object') throw new Error('patch must be an object');
-          const next = normalizeConfig(patch as Record<string, unknown>, this.#deps.getConfig());
+          const prev = this.#deps.getConfig();
+          const next = normalizeConfig(patch as Record<string, unknown>, prev);
           saveConfig(this.#deps.dataDir, next);
           this.#deps.setConfig(next);
           this.#deps.scheduler.rescheduleAll(now);
+          await this.#archivePreviousWakeSession(prev.wakeSession, next.wakeSession);
           // 面板保存了就立刻写进房间：网页里显示的模型/强度跟着变，不用等下一次唤醒。
           if (this.#deps.syncWakeModel !== undefined && next.wakeSession !== '') {
             try {
@@ -390,10 +405,12 @@ export class PanelService {
         case 'create-wake-session': {
           if (this.#deps.createWakeSession === undefined) throw new Error('this host cannot create sessions');
           const created = await this.#deps.createWakeSession();
-          const next = normalizeConfig({ wakeSession: created }, this.#deps.getConfig());
+          const prev = this.#deps.getConfig();
+          const next = normalizeConfig({ wakeSession: created }, prev);
           saveConfig(this.#deps.dataDir, next);
           this.#deps.setConfig(next);
           this.#deps.scheduler.rescheduleAll(now);
+          await this.#archivePreviousWakeSession(prev.wakeSession, next.wakeSession);
           break;
         }
         case 'wake': {

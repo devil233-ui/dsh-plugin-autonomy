@@ -268,6 +268,24 @@ export function apply(ctx: Context): void {
     listModels: () => modelDirectory.list(),
     modelNotes: () => modelDirectory.notes(),
     syncWakeModel: (sessionId: string) => driver.syncModel(sessionId),
+    archiveSession: async (sessionId: string) => {
+      let reg: { archivedSessionIds?: string[]; archiveSession?: (id: string) => unknown } | undefined;
+      try {
+        reg = ctx.get('workspaceRegistry') as unknown as typeof reg;
+      } catch {
+        reg = undefined;
+      }
+      if (reg === undefined || typeof reg.archiveSession !== 'function') return;
+      if ((reg.archivedSessionIds ?? []).includes(sessionId)) return;
+      const result = (await reg.archiveSession(sessionId)) as boolean | { ok?: boolean; message?: string } | undefined;
+      if (result === false || (typeof result === 'object' && result !== null && result.ok === false)) {
+        const message = typeof result === 'object' && result !== null && typeof result.message === 'string'
+          ? result.message
+          : '归档会话失败';
+        throw new Error(message);
+      }
+      logger.info(`已自动归档旧唤醒房间 ${sessionId}`);
+    },
   });
   const disposePanel = installPanelRoutes(ctx, panel);
 
