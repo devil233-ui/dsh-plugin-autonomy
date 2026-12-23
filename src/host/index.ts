@@ -41,7 +41,8 @@ import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
 import { createPottery } from './pottery.js';
 import type { Wish } from '../core/wish.js';
-import { listRootAgents, type AgentsFacade } from './types.js';
+import { WakeChatlog } from './chatlog.js';
+import { listRootAgents, sessionLogOf, type AgentsFacade } from './types.js';
 import { PLUGIN_NAME } from './framing.js';
 
 export const name = PLUGIN_NAME;
@@ -428,15 +429,39 @@ export function apply(ctx: Context): void {
   // Tools live on the agent scope, so they are re-registered for every root
   // agent the registry publishes — including ones resumed by a cold wake.
   const registered = new WeakSet<Agent>();
+  const wakeChatlog = new WakeChatlog(dataDir, () => (config.timezone !== '' ? config.timezone : timeZone), logger);
+
   const registerOne = (agent: Agent): void => {
     if (registered.has(agent)) return;
     registered.add(agent);
+    try {
+      const session = (agent as unknown as { session?: { id?: string; seq?: number } }).session;
+      if (session?.id) {
+        const events = sessionLogOf(session);
+        const curSeq = typeof session.seq === 'number' && Number.isFinite(session.seq) ? session.seq : events.length;
+        wakeChatlog.initCursor(session.id, Math.max(curSeq, events.length));
+      }
+    } catch (error) {
+      logger.warn(`dsh-autonomy: could not init wake chatlog cursor on agent ${String(agent.id)} (${String(error)})`);
+    }
     try {
       registerAutonomyTools(agent.ctx, agent, services);
     } catch (error) {
       logger.warn(`dsh-autonomy: could not register tools on agent ${String(agent.id)} (${String(error)})`);
     }
   };
+  (ctx as unknown as { on(name: string, fn: (session: unknown, event: unknown) => void): void }).on('session/event', (session, event) => {
+    try {
+      const ev = (event ?? {}) as { type?: string; data?: { crematorCopy?: boolean } };
+      if (ev.type !== 'turn/end' || ev.data?.crematorCopy === true) return;
+      const sess = (session ?? {}) as { id?: string };
+      const wakeId = config.wakeSession.trim();
+      if (!wakeId || sess.id !== wakeId) return;
+      wakeChatlog.recordTurn(wakeId, sessionLogOf(sess));
+    } catch (error) {
+      logger.warn(`dsh-autonomy: wake chatlog listener error (${error instanceof Error ? error.message : String(error)})`);
+    }
+  });
   ctx.on('agent/created', ({ agent }) => {
     registerOne(agent as Agent);
     return undefined;
