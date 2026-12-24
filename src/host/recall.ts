@@ -127,7 +127,7 @@ export function extractUserQueryText(messages: readonly UserMessage[]): string {
 /** 构造小房间首步自动召回上下文消息，使用独立 source.kind 避免触发 mc-inject 回填中断判定。 */
 export function createRecallMessage(memories: string): UserMessage {
   const text = [
-    '【记忆库自动召回（仅为旧线索，与实证/当前对话/文件冲突时以实证为准，不得静默覆盖）】',
+    '【记忆注入（仅为旧线索，与实证/当前对话/文件冲突时以实证为准，不得静默覆盖）】',
     memories,
   ].join('\n');
   return createUserMessage({
@@ -135,7 +135,7 @@ export function createRecallMessage(memories: string): UserMessage {
     source: {
       kind: RECALL_SOURCE_KIND,
       form: 'notice',
-      summary: boundContextSummary('记忆库召回'),
+      summary: boundContextSummary('记忆注入'),
     } as unknown as UserMessage['source'],
   });
 }

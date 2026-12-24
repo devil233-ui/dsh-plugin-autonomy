@@ -88,7 +88,7 @@ export const CONFIG_GROUPS: GroupSpec[] = [
     ],
   },
   {
-    title: '记忆召回',
+    title: '记忆注入',
     fields: [
       { key: 'recallSource', label: '醒来前查记忆库', kind: 'select', hint: 'off=不查；http=自己填一个兼容 /api/recall 的服务；aurabot=直接问 dsh-aurabot-qq 的记忆模块，不用填地址', options: [{ value: 'off', label: '不查' }, { value: 'http', label: 'HTTP 接口' }, { value: 'aurabot', label: 'dsh-aurabot-qq 记忆库' }] },
       { key: 'recallUrl', label: '召回接口', hint: '只在「HTTP 接口」时用：任何兼容 /api/recall 的服务都行（MemoryConstellations 是其中一种）', kind: 'text' },

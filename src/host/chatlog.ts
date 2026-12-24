@@ -85,6 +85,7 @@ const INJECTED_BOILERPLATE_PREFIXES = [
   'Time sampled while preparing',
   '【开口前提醒】',
   '【记忆库自动召回',
+  '【记忆注入',
   '<system-reminder>',
   'Untrusted reference material',
   '[model changed:',
