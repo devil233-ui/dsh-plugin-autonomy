@@ -62,3 +62,42 @@ export function effortsFor(choices: readonly ModelChoice[], value: string): stri
 
 /** 常见档位；不认识的名字排在它们之后。 */
 const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'max', 'extra-high'];
+
+/** 从会话的 model/selection 事件中提取 wakeModel / wakeReasoningEffort。 */
+export function extractModelSelectionEvent(
+  event: unknown,
+): { wakeModel: string; wakeReasoningEffort: string } | undefined {
+  if (event === null || typeof event !== 'object') return undefined;
+  const ev = event as { type?: unknown; data?: unknown };
+  if (ev.type !== 'model/selection') return undefined;
+  if (ev.data === null || typeof ev.data !== 'object') return undefined;
+  const data = ev.data as { provider?: unknown; model?: unknown; reasoningEffort?: unknown };
+  if (typeof data.provider !== 'string' || typeof data.model !== 'string') return undefined;
+  const provider = data.provider.trim();
+  const model = data.model.trim();
+  if (provider === '' || model === '') return undefined;
+  const wakeReasoningEffort = typeof data.reasoningEffort === 'string' ? data.reasoningEffort.trim() : '';
+  return { wakeModel: `${provider}/${model}`, wakeReasoningEffort };
+}
+
+/** 判定小房间会话的 model/selection 事件是否需要反向写回自主配置；无需更新时返回 undefined。 */
+export function syncWakeModelFromSessionEvent<T extends { wakeSession: string; wakeModel: string; wakeReasoningEffort: string }>(input: {
+  config: T;
+  sessionId: string | undefined;
+  event: unknown;
+  isApplying?: boolean;
+}): { next: T; wakeModel: string; wakeReasoningEffort: string } | undefined {
+  if (input.isApplying === true) return undefined;
+  const wakeId = input.config.wakeSession.trim();
+  if (wakeId === '' || input.sessionId !== wakeId) return undefined;
+  const sel = extractModelSelectionEvent(input.event);
+  if (sel === undefined) return undefined;
+  if (sel.wakeModel === input.config.wakeModel && sel.wakeReasoningEffort === input.config.wakeReasoningEffort) {
+    return undefined;
+  }
+  return {
+    next: { ...input.config, wakeModel: sel.wakeModel, wakeReasoningEffort: sel.wakeReasoningEffort },
+    wakeModel: sel.wakeModel,
+    wakeReasoningEffort: sel.wakeReasoningEffort,
+  };
+}

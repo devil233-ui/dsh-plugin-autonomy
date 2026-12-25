@@ -471,14 +471,29 @@ export function apply(ctx: Context): void {
   };
   (ctx as unknown as { on(name: string, fn: (session: unknown, event: unknown) => void): void }).on('session/event', (session, event) => {
     try {
+      const sess = (session ?? {}) as { id?: string };
+      const synced = syncWakeModelFromSessionEvent({
+        config,
+        sessionId: sess.id,
+        event,
+        isApplying: sess.id !== undefined && driver.isApplyingModel(sess.id),
+      });
+      if (synced !== undefined) {
+        config = synced.next;
+        saveConfig(dataDir, config);
+        panel?.notify();
+        logger.info(
+          `dsh-autonomy: synced wake model from room ${sess.id}: ${synced.wakeModel}${synced.wakeReasoningEffort ? ` (${synced.wakeReasoningEffort})` : ''}`,
+        );
+        return;
+      }
       const ev = (event ?? {}) as { type?: string; data?: { crematorCopy?: boolean } };
       if (ev.type !== 'turn/end' || ev.data?.crematorCopy === true) return;
-      const sess = (session ?? {}) as { id?: string };
       const wakeId = config.wakeSession.trim();
       if (!wakeId || sess.id !== wakeId) return;
       wakeChatlog.recordTurn(wakeId, sessionLogOf(sess));
     } catch (error) {
-      logger.warn(`dsh-autonomy: wake chatlog listener error (${error instanceof Error ? error.message : String(error)})`);
+      logger.warn(`dsh-autonomy: session event listener error (${error instanceof Error ? error.message : String(error)})`);
     }
   });
   ctx.on('agent/created', ({ agent }) => {

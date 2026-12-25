@@ -157,6 +157,11 @@ export class WakeDriver {
    * 一直留在会话里。agent 上没有这个面、或 select 抛错时，记一条 warn，照旧用会话
    * 原来的模型。返回是否真的调用了 select。
    */
+  /** 当前会话是否正在由插件主动写入 model.select（供 session/event 反向同步防环）。 */
+  isApplyingModel(sessionId: string): boolean {
+    return this.#applyingModelSessions.has(sessionId);
+  }
+
   #applyModel(agent: LiveAgent): boolean {
     const wanted = this.#deps.wakeModel?.();
     const pick = wanted ?? this.#deps.hostDefaultModel?.();
@@ -166,6 +171,8 @@ export class WakeDriver {
       this.#deps.logger.warn(`wake model ${describeWakeModel(wanted)} ignored: agent has no model.select`);
       return false;
     }
+    const sid = agent.session.id;
+    this.#applyingModelSessions.add(sid);
     try {
       surface.select(pick);
       return true;
@@ -174,6 +181,8 @@ export class WakeDriver {
         `wake model ${describeWakeModel(wanted)} rejected: ${error instanceof Error ? error.message : String(error)}`,
       );
       return false;
+    } finally {
+      this.#applyingModelSessions.delete(sid);
     }
   }
 
