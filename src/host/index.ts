@@ -25,7 +25,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 
 import { markOutbox, pendingItems, sweepExpired } from '../core/outbox.js';
-import { parseWakeModel } from '../core/model.js';
+import { parseWakeModel, syncWakeModelFromSessionEvent } from '../core/model.js';
 import { ModelDirectory, type LlmLike } from './models.js';
 import { describeWakeRoom, wakeRoomRequest, wakeRoomTitle } from '../core/workspace.js';
 import { interjectionDenied, markWakeSpeech, parseSpeakEvents, speakDenied } from '../core/speak.js';

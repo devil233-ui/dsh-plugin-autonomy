@@ -114,6 +114,7 @@ function pickAgent(value: unknown): { agent?: LiveAgent; error?: string } {
 
 export class WakeDriver {
   readonly #deps: WakeDeps;
+  readonly #applyingModelSessions = new Set<string>();
 
   constructor(deps: WakeDeps) {
     this.#deps = deps;
