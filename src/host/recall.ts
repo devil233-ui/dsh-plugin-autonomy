@@ -140,9 +140,81 @@ export function createRecallMessage(memories: string): UserMessage {
   });
 }
 
+const ANAPHORA_QUERY_RE = /(?:这事|这个|那个|这些|那些|它|刚才|上面|之前|怎么又|怎么每天|为什么又|还[没在]|不是早|当时|那条|那次)/;
+
+function textFromContent(content: unknown): string {
+  if (typeof content === 'string') return content.replace(/\s+/g, ' ').trim();
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const block of content) {
+    if (
+      block !== null &&
+      typeof block === 'object' &&
+      (block as { type?: unknown }).type === 'text' &&
+      typeof (block as { text?: unknown }).text === 'string'
+    ) {
+      const text = (block as { text: string }).text.trim();
+      if (text !== '') parts.push(text);
+    }
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** 从会话事件流倒序提取最近 1–2 条有效助手/真实用户文本，供跨轮指代问句补全检索主题。 */
+export function extractRecentSessionContext(events: readonly unknown[], maxChars = 120): string {
+  const cap = Math.max(20, Math.trunc(maxChars));
+  const picked: string[] = [];
+  let used = 0;
+  for (let i = events.length - 1; i >= 0 && picked.length < 2 && used < cap; i--) {
+    const ev = events[i];
+    if (ev === null || typeof ev !== 'object') continue;
+    const rec = ev as { type?: unknown; data?: unknown };
+    const data = rec.data !== null && typeof rec.data === 'object' ? (rec.data as Record<string, unknown>) : undefined;
+    if (data === undefined) continue;
+
+    let text = '';
+    if (rec.type === 'assistant/message') {
+      const msg = data['message'] !== null && typeof data['message'] === 'object' ? (data['message'] as Record<string, unknown>) : undefined;
+      text = textFromContent(msg?.['content'] ?? data['content']);
+    } else if (rec.type === 'user/message') {
+      const msg = data['message'] !== null && typeof data['message'] === 'object' ? (data['message'] as Record<string, unknown>) : undefined;
+      const srcObj = (data['source'] ?? msg?.['source']) as { kind?: unknown } | undefined;
+      if (srcObj?.kind !== 'user') continue;
+      text = textFromContent(data['content'] ?? msg?.['content']);
+    } else {
+      continue;
+    }
+
+    if (text === '') continue;
+    const remain = cap - used - (picked.length > 0 ? 1 : 0);
+    if (remain <= 0) break;
+    const slice = text.length > remain ? text.slice(0, remain) : text;
+    picked.unshift(slice);
+    used += slice.length + (picked.length > 1 ? 1 : 0);
+  }
+  return picked.join(' ').trim();
+}
+
+/** 对短句或含指代/追问线索的用户消息拼接上一轮摘要，解决单轮检索丢主题词的问题。 */
+export function buildContextualUserQuery(userText: string, recentContext: string, maxChars = 240): string {
+  const base = userText.trim();
+  const ctx = recentContext.trim();
+  const cap = Math.max(20, Math.trunc(maxChars));
+  if (base === '') return '';
+  if (ctx === '') return base.slice(0, cap);
+  if (base.length <= 36 || ANAPHORA_QUERY_RE.test(base)) {
+    if (base.length >= cap) return base.slice(0, cap);
+    const remain = cap - base.length - 1;
+    if (remain <= 0) return base.slice(0, cap);
+    return `${base} ${ctx.slice(0, remain)}`.trim();
+  }
+  return base.slice(0, cap);
+}
+
 export interface WakeRoomPreStepDeps {
   wakeSession: () => string;
   recall: (query: string) => Promise<string>;
+  recentContext?: (agent: { session: { id: string } }) => string;
   personaReminderEnabled?: () => boolean;
   personaReminderText?: () => string;
   minChars?: number;
@@ -186,8 +258,9 @@ export function createWakeRoomPreStepHandler(deps: WakeRoomPreStepDeps) {
       (m) => (m.source as { kind?: unknown } | undefined)?.kind === RECALL_SOURCE_KIND,
     );
     if (!hasRecall) {
-      const query = extractUserQueryText(decision.messages);
-      if (query.length >= (deps.minChars ?? 4)) {
+      const rawQuery = extractUserQueryText(decision.messages);
+      if (rawQuery.length >= (deps.minChars ?? 4)) {
+        const query = buildContextualUserQuery(rawQuery, deps.recentContext?.(agent) ?? '');
         const memories = await deps.recall(query).catch(() => '');
         if (memories && !signal.aborted) {
           deps.log?.info?.(`[autonomy] 小房间召回：注入 ${memories.length} 字（${query.slice(0, 20)}）`);

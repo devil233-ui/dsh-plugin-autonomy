@@ -40,23 +40,54 @@ export function formatRecall(data: unknown, maxChars: number): string {
   return body.slice(0, Math.max(0, Math.trunc(maxChars)));
 }
 
+const TECHNICAL_WAKE_NOTE_RE = /^(?:roll\s+hit\b|manual\b|timer\b|forced?\b|scheduled\b|p\s*=\s*\d)/i;
+
+/** 识别自主调度器内部生成的触发说明（如 "roll hit at p=0.500"），避免拿技术字样去查记忆库。 */
+export function isTechnicalWakeNote(note: string): boolean {
+  return TECHNICAL_WAKE_NOTE_RE.test(note.trim());
+}
+
 /**
  * 召回用的那句话。优先用这一轮排到眼前的候选，没有就退回台账里的头几条；
- * 两样都空就不召回——没有素材时拿一句空话去查库只会捞回一堆不相干的东西。
+ * 同时纳入最近完成的运行摘要（最新优先），避免连续唤醒只围绕静态旧条目反复命中无关记忆。
+ * 两样都空时仅在 note 非调度技术说明的前提下兜底使用。
  */
 export function recallQuery(input: {
   candidates?: readonly { text: string }[];
   openIntents?: readonly { text: string }[];
+  recentNotes?: readonly string[];
   note?: string;
   maxChars?: number;
 }): string {
   const limit = Math.max(20, Math.trunc(input.maxChars ?? 240));
   const parts: string[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (raw: string): void => {
+    const text = raw.trim();
+    if (text === '' || seen.has(text)) return;
+    seen.add(text);
+    parts.push(text);
+  };
   const source = input.candidates !== undefined && input.candidates.length > 0 ? input.candidates : (input.openIntents ?? []);
   for (const item of source.slice(0, 3)) {
-    const text = item.text.trim();
-    if (text !== '') parts.push(text);
+    pushUnique(item.text);
   }
-  if (parts.length === 0 && input.note !== undefined && input.note.trim() !== '') parts.push(input.note.trim());
+  const recent = [...(input.recentNotes ?? [])].reverse();
+  if (parts.length === 0) {
+    for (const item of recent) {
+      pushUnique(item);
+      if (parts.length >= 2) break;
+    }
+  } else if (parts.length < 3) {
+    for (const item of recent) {
+      const prevLen = parts.length;
+      pushUnique(item);
+      if (parts.length > prevLen) break;
+    }
+  }
+  if (parts.length === 0 && input.note !== undefined) {
+    const note = input.note.trim();
+    if (note !== '' && !isTechnicalWakeNote(note)) pushUnique(note);
+  }
   return parts.join('；').slice(0, limit);
 }

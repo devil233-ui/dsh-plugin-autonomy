@@ -36,7 +36,7 @@ import { Reviewer } from './reviewer.js';
 import { WakeDriver, type SessionControllerLike } from './wake.js';
 import { registerAutonomyTools } from './tools.js';
 import { PanelService, installPanelRoutes } from './panel.js';
-import { createWakeRoomPreStepHandler, MemoryRecall } from './recall.js';
+import { createWakeRoomPreStepHandler, extractRecentSessionContext, MemoryRecall } from './recall.js';
 import { MoodProbe } from './mood.js';
 import { WishStore } from './wishes.js';
 import { createPottery } from './pottery.js';
@@ -398,6 +398,7 @@ export function apply(ctx: Context): void {
     createWakeRoomPreStepHandler({
       wakeSession: () => config.wakeSession,
       recall: (query) => memoryRecall.recall(query),
+      recentContext: (agent) => extractRecentSessionContext(sessionLogOf(agent.session)),
       personaReminderEnabled: () => config.personaReminderEnabled,
       personaReminderText: () => config.personaReminderText,
       log: logger,

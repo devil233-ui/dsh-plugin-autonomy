@@ -446,7 +446,7 @@ export class Scheduler {
 
     let memories = '';
     if (this.#deps.recall !== undefined) {
-      const query = recallQuery({ candidates: scored, openIntents, note });
+      const query = recallQuery({ candidates: scored, openIntents, recentNotes, note });
       if (query !== '') memories = await this.#deps.recall(query).catch(() => '');
     }
 

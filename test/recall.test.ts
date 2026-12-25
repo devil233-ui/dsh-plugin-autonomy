@@ -11,7 +11,9 @@ import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm';
 
 import { SOURCE_KIND } from '../src/host/framing.js';
 import {
+  buildContextualUserQuery,
   createWakeRoomPreStepHandler,
+  extractRecentSessionContext,
   extractUserQueryText,
   MemoryRecall,
   PERSONA_REMINDER_SOURCE_KIND,
@@ -270,5 +272,82 @@ test('createWakeRoomPreStepHandler: 开关关闭时不注入提醒，自定义�
     assert.equal(fallbackRes.messages.length, 2);
     const block = (fallbackRes.messages[1].content as { type: string; text?: string }[])[0];
     assert.match(String(block.text), /^【开口前提醒】/);
+  }
+});
+
+test('recallQuery: 忽略技术触发 note 并纳入最新 recentNotes', () => {
+  assert.equal(recallQuery({ openIntents: [], note: 'roll hit at p=0.500' }), '');
+  assert.equal(recallQuery({ openIntents: [], note: 'manual trigger' }), '');
+  assert.equal(
+    recallQuery({
+      openIntents: [],
+      recentNotes: ['更早完成的杂项', '12-24 日记的愿望仍未出现在愿望列表中，索引刷新还没完成。'],
+      note: 'roll hit at p=0.500',
+    }),
+    '12-24 日记的愿望仍未出现在愿望列表中，索引刷新还没完成。；更早完成的杂项',
+  );
+  assert.equal(
+    recallQuery({
+      openIntents: [{ text: '画小鱼' }],
+      recentNotes: ['旧条目', '12-24 日记索引刷新还没完成'],
+      note: 'roll hit at p=0.500',
+    }),
+    '画小鱼；12-24 日记索引刷新还没完成',
+  );
+});
+
+test('extractRecentSessionContext: 提取最近有效助手/用户文本并跳过工具与注入消息', () => {
+  const events = [
+    { type: 'user/message', data: { source: { kind: 'plugin:dsh-autonomy:recall' }, content: [{ type: 'text', text: '旧记忆注入' }] } },
+    { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '昨天日记写完了吗' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'toolCall', name: 'bash' }] } } },
+    {
+      type: 'assistant/message',
+      data: {
+        message: {
+          content: [
+            { type: 'reasoning', text: '内部思考' },
+            { type: 'text', text: '找到日记模块的索引刷新入口了，但本机 3301 端口未连通，刷新还没完成。' },
+          ],
+        },
+      },
+    },
+    { type: 'user/message', data: { source: { kind: 'plugin:dsh-autonomy' }, content: [{ type: 'text', text: '自主唤醒系统消息' }] } },
+  ];
+  const ctx = extractRecentSessionContext(events, 120);
+  assert.equal(ctx, '昨天日记写完了吗 找到日记模块的索引刷新入口了，但本机 3301 端口未连通，刷新还没完成。');
+});
+
+test('buildContextualUserQuery: 短句/指代句拼入上下文，长自包含句不拼接', () => {
+  const ctx = '找到日记模块的索引刷新入口了，但本机 3301 端口未连通，刷新还没完成。';
+  assert.equal(
+    buildContextualUserQuery('怎么每天都在纠结索引的问题，这事不早就有结果了吗', ctx),
+    '怎么每天都在纠结索引的问题，这事不早就有结果了吗 找到日记模块的索引刷新入口了，但本机 3301 端口未连通，刷新还没完成。',
+  );
+  const longStandalone =
+    '请帮我详细对比一下两个不同数据库的分布式事务实现机制、隔离级别、死锁检测策略以及高并发写入场景下的吞吐量差异并整理成表格。';
+  assert.equal(buildContextualUserQuery(longStandalone, ctx), longStandalone);
+});
+
+test('createWakeRoomPreStepHandler: 网页直聊指代句会把 recentContext 拼进 recall query', async () => {
+  const ac = new AbortController();
+  const calls: string[] = [];
+  const handler = createWakeRoomPreStepHandler({
+    wakeSession: () => 'session-wake',
+    recall: async (query) => {
+      calls.push(query);
+      return '- 鲸屿重扫日记索引并等待自动同步愿望';
+    },
+    recentContext: () => '12-24 日记的愿望仍未出现在愿望列表中，索引刷新还没完成。',
+  });
+  const msg = makeUserMsg('怎么每天都在纠结索引的问题，这事不早就有结果了吗');
+  const res = await handler(
+    { agent: { session: { id: 'session-wake' } }, step: 1, signal: ac.signal },
+    async (): Promise<PreStepDecision> => ({ kind: 'enter', messages: [msg] }),
+  );
+  assert.equal(calls.length, 1);
+  assert.match(calls[0] ?? '', /12-24 日记/);
+  if (res.kind === 'enter') {
+    assert.ok(res.messages.some((m) => (m.source as { kind?: unknown }).kind === RECALL_SOURCE_KIND));
   }
 });
