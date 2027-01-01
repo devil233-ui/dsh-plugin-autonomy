@@ -11,7 +11,7 @@ test('sync-control：status、定时隔离与到期自动解除跳过隔离期�
   try {
     const stateFile = join(dir, 'state.json');
     const aurabotConfigFile = join(dir, 'config.json');
-    writeFileSync(aurabotConfigFile, JSON.stringify({ ext: { 'workroom-private-sync': { enabled: true, isolated: false } } }));
+    writeFileSync(aurabotConfigFile, JSON.stringify({ ext: { 'session-context-bridge': { enabled: true, isolated: false } } }));
 
     let now = 1_800_000_000_000;
     const ctrl = createWorkroomSyncControl({ stateFile, aurabotConfigFile, now: () => now });
@@ -85,7 +85,7 @@ test('sync-control：识别面板 isolated 开关锁定状态', () => {
   try {
     const stateFile = join(dir, 'state.json');
     const aurabotConfigFile = join(dir, 'config.json');
-    writeFileSync(aurabotConfigFile, JSON.stringify({ ext: { 'workroom-private-sync': { enabled: true, isolated: true } } }));
+    writeFileSync(aurabotConfigFile, JSON.stringify({ ext: { 'session-context-bridge': { enabled: true, isolated: true } } }));
 
     const ctrl = createWorkroomSyncControl({ stateFile, aurabotConfigFile, now: () => 10_000 });
     const st = ctrl.status();

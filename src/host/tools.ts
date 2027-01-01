@@ -594,7 +594,7 @@ export function autonomyToolDefinitions(
     ...(options?.includeSyncControl === true && services.syncControl !== undefined
       ? [
           defineTool({
-            name: 'workroom_sync_control',
+            name: 'session_context_bridge',
             description:
               '查询或控制「自主小房间 ↔ 主人私聊」实时上下文同步的临时隔离状态。做双盲测试或需要独立视角时可临时隔离；默认解除时跳过隔离期内容以防事后剧透。',
             parameters: {
@@ -619,7 +619,7 @@ export function autonomyToolDefinitions(
               }
               return json({ ok: false, message: 'action 必须是 status、isolate 或 resume' });
             },
-            presentCall: (callArgs) => presentCard('Workroom sync', str((callArgs as { action?: unknown })['action'])),
+            presentCall: (callArgs) => presentCard('Session context bridge', str((callArgs as { action?: unknown })['action'])),
           }),
         ]
       : []),

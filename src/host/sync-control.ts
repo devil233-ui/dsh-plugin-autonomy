@@ -1,8 +1,8 @@
 /**
  * 小房间 ↔ 主人 QQ 私聊上下文同步的共享控制层（单一真相）。
  *
- * 直接读写 aurabot 模块 `workroom-private-sync` 的 `state.json`，
- * 并读取 `aurabot/config.json` 中 `ext['workroom-private-sync']` 的面板开关。
+ * 直接读写 aurabot 模块 `session-context-bridge` 的 `state.json`，
+ * 并读取 `aurabot/config.json` 中 `ext['session-context-bridge']` 的面板开关。
  * 与 `aurabot` 侧的 `/隔离` 命令和私聊工具保持完全一致的到期自动解除与游标跳过语义。
  */
 
@@ -16,7 +16,7 @@ export const DEFAULT_SYNC_STATE_FILE = join(
   'plugins-data',
   'aurabot',
   'modules-data',
-  'workroom-private-sync',
+  'session-context-bridge',
   'state.json',
 );
 
@@ -103,7 +103,7 @@ export function createWorkroomSyncControl(options: WorkroomSyncControlOptions = 
     const ext = cfg?.['ext'];
     const modCfg =
       ext !== null && typeof ext === 'object' && !Array.isArray(ext)
-        ? (ext as Record<string, unknown>)['workroom-private-sync']
+        ? (ext as Record<string, unknown>)['session-context-bridge']
         : undefined;
     const rec =
       modCfg !== null && typeof modCfg === 'object' && !Array.isArray(modCfg)
