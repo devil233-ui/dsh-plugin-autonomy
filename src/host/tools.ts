@@ -57,6 +57,47 @@ export interface ToolServices {
     setNote(id: string, note: string): { id: string; text: string; day: string; source: string; status?: 'open' | 'fulfilled'; fulfilledAt?: string; note?: string } | null;
     drop(id: string): boolean;
   };
+  /** 小房间 ↔ 主人私聊实时上下文同步的临时隔离控制。 */
+  syncControl?: {
+    status(): {
+      enabled: boolean;
+      isolated: boolean;
+      isolationSource: '' | 'panel' | 'runtime';
+      isolatedUntil: number;
+      remainingMs: number;
+      remainingText: string;
+      reason: string;
+      privateCursorTs: number;
+      workroomCursorTs: number;
+    };
+    isolate(input?: { minutes?: number; reason?: string }): {
+      enabled: boolean;
+      isolated: boolean;
+      isolationSource: '' | 'panel' | 'runtime';
+      isolatedUntil: number;
+      remainingMs: number;
+      remainingText: string;
+      reason: string;
+      privateCursorTs: number;
+      workroomCursorTs: number;
+    };
+    resume(input?: { catchUp?: boolean }): {
+      enabled: boolean;
+      isolated: boolean;
+      isolationSource: '' | 'panel' | 'runtime';
+      isolatedUntil: number;
+      remainingMs: number;
+      remainingText: string;
+      reason: string;
+      privateCursorTs: number;
+      workroomCursorTs: number;
+    };
+  };
+}
+
+export interface RegisterAutonomyToolsOptions {
+  /** 仅在自主小房间会话设为 true，避免与 aurabot 在私聊注册的同名工具冲突。 */
+  includeSyncControl?: boolean;
 }
 
 function renderValue(_args: unknown, value: unknown): ContentBlock[] {
@@ -104,7 +145,11 @@ function newIntentId(): string {
   return `i${Math.random().toString(16).slice(2, 10)}`;
 }
 
-export function autonomyToolDefinitions(agent: Agent, services: ToolServices) {
+export function autonomyToolDefinitions(
+  agent: Agent,
+  services: ToolServices,
+  options?: RegisterAutonomyToolsOptions,
+) {
   const sessionId = sessionIdOf(agent);
 
   return [
@@ -546,6 +591,38 @@ export function autonomyToolDefinitions(agent: Agent, services: ToolServices) {
       },
       presentCall: (callArgs) => presentCard('Diary wishes', str((callArgs as { action?: unknown })['action'])),
     }),
+    ...(options?.includeSyncControl === true && services.syncControl !== undefined
+      ? [
+          defineTool({
+            name: 'workroom_sync_control',
+            description:
+              '查询或控制「自主小房间 ↔ 主人私聊」实时上下文同步的临时隔离状态。做双盲测试或需要独立视角时可临时隔离；默认解除时跳过隔离期内容以防事后剧透。',
+            parameters: {
+              action: { type: 'string', required: true, description: 'status | isolate | resume' },
+              minutes: { type: 'number', description: '可选：isolate 时自动恢复的分钟数（不填则一直隔离到手动 resume）' },
+              reason: { type: 'string', description: '可选：隔离原因备注' },
+              catch_up: { type: 'boolean', description: '可选：resume 时是否补同步隔离期消息（默认 false，跳过隔离期）' },
+            },
+            output: { schema: { type: 'object', additionalProperties: true }, render: renderValue },
+            async execute(args) {
+              const ctrl = services.syncControl;
+              if (ctrl === undefined) return json({ error: 'sync control unavailable' });
+              const action = str(args['action']).toLowerCase();
+              if (action === 'status') return json({ ok: true, ...ctrl.status() });
+              if (action === 'isolate') {
+                const minutes = typeof args['minutes'] === 'number' && Number.isFinite(args['minutes']) ? args['minutes'] : 0;
+                const reason = str(args['reason']);
+                return json({ ok: true, ...ctrl.isolate({ minutes, reason }) });
+              }
+              if (action === 'resume') {
+                return json({ ok: true, ...ctrl.resume({ catchUp: args['catch_up'] === true }) });
+              }
+              return json({ ok: false, message: 'action 必须是 status、isolate 或 resume' });
+            },
+            presentCall: (callArgs) => presentCard('Workroom sync', str((callArgs as { action?: unknown })['action'])),
+          }),
+        ]
+      : []),
   ];
 }
 
@@ -553,10 +630,11 @@ export function registerAutonomyTools(
   agentCtx: Context,
   agent: Agent,
   services: ToolServices,
+  options?: RegisterAutonomyToolsOptions,
 ): { disposer: () => void } {
   return {
     disposer: agentCtx.effect(() => {
-      const definitions = autonomyToolDefinitions(agent, services);
+      const definitions = autonomyToolDefinitions(agent, services, options);
       const disposers = definitions.map((definition) => agentCtx.tools.register(definition));
       return () => {
         for (const disposer of disposers) disposer();

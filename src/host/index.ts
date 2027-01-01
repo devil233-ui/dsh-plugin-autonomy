@@ -42,6 +42,7 @@ import { WishStore } from './wishes.js';
 import { createPottery } from './pottery.js';
 import type { Wish } from '../core/wish.js';
 import { WakeChatlog } from './chatlog.js';
+import { createWorkroomSyncControl } from './sync-control.js';
 import { listRootAgents, sessionLogOf, type AgentsFacade } from './types.js';
 import { PLUGIN_NAME } from './framing.js';
 
@@ -301,6 +302,8 @@ export function apply(ctx: Context): void {
       setNote: (id: string, note: string) => wishStore.setNote(id, note),
       drop: (id: string) => wishStore.drop(id),
     },
+    // 小房间 ↔ 主人私聊上下文同步隔离控制（仅在小房间会话挂载同名工具）。
+    syncControl: createWorkroomSyncControl(),
     now: () => Date.now(),
     log: (level: 'info' | 'warn' | 'error', message: string) => logger[level](message),
     // 说话走 dsh-aurabot-qq 的服务（同进程直接调用），不经它的 tools.restrict：
@@ -467,7 +470,12 @@ export function apply(ctx: Context): void {
       logger.warn(`dsh-autonomy: could not init wake chatlog cursor on agent ${String(agent.id)} (${String(error)})`);
     }
     try {
-      registerAutonomyTools(agent.ctx, agent, services);
+      const session = (agent as unknown as { session?: { id?: string } }).session;
+      const sessionId = typeof session?.id === 'string' ? session.id : '';
+      const wakeSessionId = config.wakeSession.trim();
+      registerAutonomyTools(agent.ctx, agent, services, {
+        includeSyncControl: sessionId !== '' && sessionId === wakeSessionId,
+      });
     } catch (error) {
       logger.warn(`dsh-autonomy: could not register tools on agent ${String(agent.id)} (${String(error)})`);
     }
