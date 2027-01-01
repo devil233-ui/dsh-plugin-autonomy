@@ -140,6 +140,12 @@ export interface WishRow {
   /** 日记原文路径，供她/你回看 */
   source: string;
   addedAt: string;
+  /** 缺省视为 open（兼容旧 wishes.json）。 */
+  status?: 'open' | 'fulfilled';
+  /** 归档进「已实现」的时间（ISO）。 */
+  fulfilledAt?: string;
+  /** 备注（未实现 / 已实现均可填写）。 */
+  note?: string;
 }
 
 export interface RunsPage {

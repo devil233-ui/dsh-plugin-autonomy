@@ -9,12 +9,13 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { sameWish, trimWishes, trimWishText, type Wish } from '../core/wish.js';
+import { sameWish, trimWishes, trimWishNote, trimWishText, type Wish } from '../core/wish.js';
 
 export interface WishInput {
   text: string;
   day: string;
   source: string;
+  note?: string;
 }
 
 export interface WishStoreDeps {
@@ -52,17 +53,66 @@ export class WishStore {
     if (text === '') return { ok: false, reason: 'empty' };
     if (this.#items.some((wish) => sameWish(wish.text, text))) return { ok: false, reason: 'duplicate' };
 
+    const note = input.note === undefined ? '' : trimWishNote(input.note);
     const wish: Wish = {
       id: (this.#deps.idFactory ?? newId)(),
       text,
       day: String(input.day ?? '').trim(),
       source: String(input.source ?? '').trim(),
       addedAt: new Date(this.#deps.now()).toISOString(),
+      ...(note === '' ? {} : { note }),
     };
     this.#items = trimWishes([...this.#items, wish]);
     this.#flush();
     this.#deps.onAdd?.(wish);
     return { ok: true, wish };
+  }
+
+  /** 将愿望归档为「已实现」；若传 note（含空串）则同步更新/清空备注，否则保留原备注。 */
+  fulfill(id: string, note?: string): Wish | null {
+    const idx = this.#items.findIndex((wish) => wish.id === id);
+    if (idx === -1) return null;
+    const prev = this.#items[idx]!;
+    const next: Wish = {
+      ...prev,
+      status: 'fulfilled',
+      fulfilledAt: new Date(this.#deps.now()).toISOString(),
+    };
+    if (note !== undefined) {
+      const cleaned = trimWishNote(note);
+      if (cleaned === '') delete next.note;
+      else next.note = cleaned;
+    }
+    this.#items = [...this.#items.slice(0, idx), next, ...this.#items.slice(idx + 1)];
+    this.#flush();
+    return next;
+  }
+
+  /** 将已实现的愿望恢复为未实现（保留备注）。 */
+  reopen(id: string): Wish | null {
+    const idx = this.#items.findIndex((wish) => wish.id === id);
+    if (idx === -1) return null;
+    const prev = this.#items[idx]!;
+    const next: Wish = { ...prev };
+    delete next.status;
+    delete next.fulfilledAt;
+    this.#items = [...this.#items.slice(0, idx), next, ...this.#items.slice(idx + 1)];
+    this.#flush();
+    return next;
+  }
+
+  /** 为任意愿望（未实现或已实现）设置或清空备注。 */
+  setNote(id: string, note: string): Wish | null {
+    const idx = this.#items.findIndex((wish) => wish.id === id);
+    if (idx === -1) return null;
+    const prev = this.#items[idx]!;
+    const cleaned = trimWishNote(note);
+    const next: Wish = { ...prev };
+    if (cleaned === '') delete next.note;
+    else next.note = cleaned;
+    this.#items = [...this.#items.slice(0, idx), next, ...this.#items.slice(idx + 1)];
+    this.#flush();
+    return next;
   }
 
   drop(id: string): boolean {
@@ -77,11 +127,24 @@ export class WishStore {
     try {
       const raw = JSON.parse(readFileSync(this.#deps.file, 'utf8')) as unknown;
       if (!Array.isArray(raw)) return [];
-      return raw.filter((row): row is Wish => {
-        if (typeof row !== 'object' || row === null) return false;
+      const out: Wish[] = [];
+      for (const row of raw) {
+        if (typeof row !== 'object' || row === null) continue;
         const item = row as Partial<Wish>;
-        return typeof item.id === 'string' && typeof item.text === 'string';
-      });
+        if (typeof item.id !== 'string' || typeof item.text !== 'string') continue;
+        const wish: Wish = {
+          id: item.id,
+          text: item.text,
+          day: typeof item.day === 'string' ? item.day : '',
+          source: typeof item.source === 'string' ? item.source : '',
+          addedAt: typeof item.addedAt === 'string' ? item.addedAt : '',
+        };
+        if (item.status === 'fulfilled' || item.status === 'open') wish.status = item.status;
+        if (typeof item.fulfilledAt === 'string' && item.fulfilledAt !== '') wish.fulfilledAt = item.fulfilledAt;
+        if (typeof item.note === 'string' && item.note.trim() !== '') wish.note = item.note;
+        out.push(wish);
+      }
+      return out;
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code !== 'ENOENT') this.#deps.log?.warn(`wishes.json 读取失败：${String(error)}`);

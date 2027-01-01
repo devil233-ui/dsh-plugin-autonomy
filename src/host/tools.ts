@@ -43,7 +43,18 @@ export interface ToolServices {
   recentEvents?(): Promise<unknown>;
   /** 愿望栏（日记里的愿望，不是待办）。 */
   wishes?: {
-    list(): readonly { id: string; text: string; day: string; source: string }[];
+    list(): readonly {
+      id: string;
+      text: string;
+      day: string;
+      source: string;
+      status?: 'open' | 'fulfilled';
+      fulfilledAt?: string;
+      note?: string;
+    }[];
+    fulfill(id: string, note?: string): { id: string; text: string; day: string; source: string; status?: 'open' | 'fulfilled'; fulfilledAt?: string; note?: string } | null;
+    reopen(id: string): { id: string; text: string; day: string; source: string; status?: 'open' | 'fulfilled'; fulfilledAt?: string; note?: string } | null;
+    setNote(id: string, note: string): { id: string; text: string; day: string; source: string; status?: 'open' | 'fulfilled'; fulfilledAt?: string; note?: string } | null;
     drop(id: string): boolean;
   };
 }
@@ -466,31 +477,72 @@ export function autonomyToolDefinitions(agent: Agent, services: ToolServices) {
     defineTool({
       name: 'autonomy_wishes',
       description:
-        'Wishes from your diary (written by the dsh-aurabot-qq plugin\'s local-diary module). They are kept apart from the intent ledger because they are not todos: some are large or long-term and may never happen. action=list shows each wish with the diary day and the original file path so you can read the source; action=drop removes one you no longer want to keep.',
+        'Wishes from your diary (written by the dsh-aurabot-qq plugin\'s local-diary module). They are kept apart from the intent ledger because they are not todos: some are large or long-term and may never happen. action=list shows open wishes (wishes) and fulfilled archive (fulfilled) with diary day, original file path, status, fulfilledAt, and note. Use action=fulfill when a wish has come true (it moves into the fulfilled archive and optionally saves a note); use action=note to add/update/clear a note on any wish; use action=reopen to move a fulfilled wish back to open; use action=drop only to physically delete duplicates or mistaken entries.',
       parameters: {
-        action: { type: 'string', required: true, description: 'list | drop' },
-        id: { type: 'string', description: 'wish id (required for drop)' },
+        action: { type: 'string', required: true, description: 'list | fulfill | note | reopen | drop' },
+        id: { type: 'string', description: 'wish id (required for fulfill / note / reopen / drop)' },
+        note: { type: 'string', description: 'optional note for fulfill; required note text (empty clears) for note' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render: renderValue },
       async execute(args) {
         const store = services.wishes;
         if (store === undefined) return json({ error: 'wish store unavailable' });
         const action = str(args['action']);
+        const toItem = (wish: {
+          id: string;
+          text: string;
+          day: string;
+          source: string;
+          status?: 'open' | 'fulfilled';
+          fulfilledAt?: string;
+          note?: string;
+        }) => ({
+          id: wish.id,
+          text: wish.text,
+          day: wish.day,
+          source: wish.source,
+          status: wish.status === 'fulfilled' ? 'fulfilled' : 'open',
+          ...(wish.fulfilledAt === undefined ? {} : { fulfilledAt: wish.fulfilledAt }),
+          ...(wish.note === undefined ? {} : { note: wish.note }),
+        });
         if (action === 'list') {
-          const wishes = store.list().map((wish) => ({
-            id: wish.id,
-            text: wish.text,
-            day: wish.day,
-            source: wish.source,
-          }));
-          return json({ count: wishes.length, wishes });
+          const all = store.list();
+          const wishes = all.filter((wish) => wish.status !== 'fulfilled').map(toItem);
+          const fulfilled = all.filter((wish) => wish.status === 'fulfilled').map(toItem);
+          return json({
+            count: wishes.length,
+            openCount: wishes.length,
+            fulfilledCount: fulfilled.length,
+            wishes,
+            fulfilled,
+          });
+        }
+        if (action === 'fulfill') {
+          const id = str(args['id']);
+          if (id === '') return json({ error: 'id required for fulfill' });
+          const noteArg = typeof args['note'] === 'string' ? args['note'] : undefined;
+          const updated = store.fulfill(id, noteArg);
+          return json(updated === null ? { error: `no wish ${id}` } : { fulfilled: toItem(updated) });
+        }
+        if (action === 'note') {
+          const id = str(args['id']);
+          if (id === '') return json({ error: 'id required for note' });
+          const noteArg = typeof args['note'] === 'string' ? args['note'] : '';
+          const updated = store.setNote(id, noteArg);
+          return json(updated === null ? { error: `no wish ${id}` } : { updated: toItem(updated) });
+        }
+        if (action === 'reopen') {
+          const id = str(args['id']);
+          if (id === '') return json({ error: 'id required for reopen' });
+          const updated = store.reopen(id);
+          return json(updated === null ? { error: `no wish ${id}` } : { reopened: toItem(updated) });
         }
         if (action === 'drop') {
           const id = str(args['id']);
           if (id === '') return json({ error: 'id required for drop' });
           return json(store.drop(id) ? { dropped: id } : { error: `no wish ${id}` });
         }
-        return json({ error: 'action must be list or drop' });
+        return json({ error: 'action must be list, fulfill, note, reopen, or drop' });
       },
       presentCall: (callArgs) => presentCard('Diary wishes', str((callArgs as { action?: unknown })['action'])),
     }),

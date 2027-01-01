@@ -118,7 +118,10 @@ export type PanelAction =
   | { type: 'intent-create'; sessionId?: string; text: string; kind?: string; dueAt?: string; preferredAt?: string }
   | { type: 'intent-settle'; sessionId?: string; id: string; state: 'done' | 'abandoned'; version: number; reason?: string }
   | { type: 'intent-delete'; sessionId?: string; id: string }
-  | { type: 'wish-create'; text: string; day?: string; source?: string }
+  | { type: 'wish-create'; text: string; day?: string; source?: string; note?: string }
+  | { type: 'wish-fulfill'; id: string; note?: string }
+  | { type: 'wish-reopen'; id: string }
+  | { type: 'wish-note'; id: string; note: string }
   | { type: 'wish-drop'; id: string };
 
 const BODY_MAX_BYTES = 64 * 1024;
@@ -499,8 +502,32 @@ export class PanelService {
             text: typeof body['text'] === 'string' ? body['text'] : '',
             day: typeof body['day'] === 'string' ? body['day'] : '',
             source: typeof body['source'] === 'string' ? body['source'] : '',
+            ...(typeof body['note'] === 'string' ? { note: body['note'] } : {}),
           });
           if (!created.ok) throw new Error(created.reason === 'duplicate' ? '这条愿望已经记过了' : '愿望不能为空');
+          break;
+        }
+        case 'wish-fulfill': {
+          const id = String(body['id'] ?? '');
+          if (id === '') throw new Error('id required');
+          if (this.#deps.wishes === undefined) throw new Error('wishes unavailable');
+          const note = typeof body['note'] === 'string' ? body['note'] : undefined;
+          if (this.#deps.wishes.fulfill(id, note) === null) throw new Error(`no wish ${id}`);
+          break;
+        }
+        case 'wish-reopen': {
+          const id = String(body['id'] ?? '');
+          if (id === '') throw new Error('id required');
+          if (this.#deps.wishes === undefined) throw new Error('wishes unavailable');
+          if (this.#deps.wishes.reopen(id) === null) throw new Error(`no wish ${id}`);
+          break;
+        }
+        case 'wish-note': {
+          const id = String(body['id'] ?? '');
+          if (id === '') throw new Error('id required');
+          if (this.#deps.wishes === undefined) throw new Error('wishes unavailable');
+          const note = typeof body['note'] === 'string' ? body['note'] : '';
+          if (this.#deps.wishes.setNote(id, note) === null) throw new Error(`no wish ${id}`);
           break;
         }
         case 'wish-drop': {

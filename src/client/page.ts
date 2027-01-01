@@ -147,6 +147,9 @@ export function AutonomyPage(): ReactElement {
     };
   }, [pull]);
 
+  const [editingWishId, setEditingWishId] = React.useState<string | null>(null);
+  const [editingWishNote, setEditingWishNote] = React.useState('');
+
   // Debounce the search box so a keystroke does not hit the host per character.
   const [debouncedQuery, setDebouncedQuery] = React.useState(query.q);
   React.useEffect(() => {
@@ -450,40 +453,146 @@ export function AutonomyPage(): ReactElement {
       ),
     );
 
-  const wishesTab = (): ReactElement =>
-    React.createElement('div', { className: 'da-body' },
-      React.createElement('div', { className: 'da-sub' },
-        'dsh-aurabot-qq 的日记（local-diary）里许下的愿，不是待办：可能很久，也可能永远做不到。醒来时它们单独摆在提示词里，附原文路径，她想回看就能去读，她完成了可以自己划掉。'),
-      React.createElement('div', { className: 'da-row', style: { gap: '8px', flexWrap: 'wrap' } },
-        React.createElement('input', { className: 'da-input', style: { flex: '1 1 260px' }, placeholder: '她又许了个愿…', id: 'da-new-wish' }),
-        React.createElement('input', { className: 'da-input', style: { width: '150px' }, placeholder: '日记日期 2026-11-22', id: 'da-new-wish-day' }),
-        React.createElement('input', { className: 'da-input', style: { flex: '1 1 220px' }, placeholder: '原文路径（可选）', id: 'da-new-wish-src' }),
+  const renderWishItem = (wish: (typeof wishes)[number], fulfilled: boolean): ReactElement => {
+    const editing = editingWishId === wish.id;
+    const noteText = (wish.note ?? '').trim();
+    const saveNote = (): void => {
+      void act({ type: 'wish-note', id: wish.id, note: editingWishNote }).then((ok) => {
+        if (ok) {
+          setEditingWishId(null);
+          setEditingWishNote('');
+        }
+      });
+    };
+    return React.createElement('div', { className: 'da-item', key: wish.id, style: { flexDirection: 'column', alignItems: 'stretch', gap: '6px' } },
+      React.createElement('div', { className: 'da-row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        fulfilled ? React.createElement('span', { className: 'da-tag good' }, '已实现') : null,
+        React.createElement('span', { className: 'da-tag' }, wish.day === '' ? '愿望' : wish.day),
+        React.createElement('span', { className: 'da-item-text' }, wish.text,
+          wish.source === '' ? null : React.createElement('span', { className: 'da-hint' }, ` · 原文 ${wish.source}`),
+          fulfilled && wish.fulfilledAt !== undefined && wish.fulfilledAt !== ''
+            ? React.createElement('span', { className: 'da-hint' }, ` · 实现于 ${wish.fulfilledAt.slice(0, 10)}`)
+            : null),
+        React.createElement('span', { className: 'da-spacer' }),
         React.createElement('button', {
-          className: 'da-btn',
+          className: 'da-btn small',
           disabled: busy,
           onClick: () => {
-            const read = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
-            const text = read('da-new-wish');
-            if (text === '') return;
-            void act({ type: 'wish-create', text, day: read('da-new-wish-day'), source: read('da-new-wish-src') }).then(() => {
-              for (const id of ['da-new-wish', 'da-new-wish-day', 'da-new-wish-src']) {
-                const node = document.getElementById(id) as HTMLInputElement | null;
-                if (node !== null) node.value = '';
-              }
-            });
+            if (editing) {
+              setEditingWishId(null);
+              setEditingWishNote('');
+            } else {
+              setEditingWishId(wish.id);
+              setEditingWishNote(wish.note ?? '');
+            }
           },
-        }, '记下'),
+        }, editing ? '取消' : '备注'),
+        fulfilled
+          ? React.createElement('button', {
+              className: 'da-btn small',
+              disabled: busy,
+              onClick: () => void act({ type: 'wish-reopen', id: wish.id }),
+            }, '恢复')
+          : React.createElement('button', {
+              className: 'da-btn small',
+              disabled: busy,
+              onClick: () => void act({ type: 'wish-fulfill', id: wish.id }),
+            }, '已实现'),
+        React.createElement('button', {
+          className: 'da-btn small danger',
+          disabled: busy,
+          onClick: () => void act({ type: 'wish-drop', id: wish.id }),
+        }, '删除'),
       ),
-      wishes.length === 0
-        ? React.createElement('div', { className: 'da-empty' }, '还没有记下任何愿望。')
-        : React.createElement('div', { className: 'da-list' }, ...wishes.map((wish) => React.createElement('div', { className: 'da-item', key: wish.id },
-            React.createElement('span', { className: 'da-tag' }, wish.day === '' ? '愿望' : wish.day),
-            React.createElement('span', { className: 'da-item-text' }, wish.text,
-              wish.source === '' ? null : React.createElement('span', { className: 'da-hint' }, ` · 原文 ${wish.source}`)),
-            React.createElement('span', { className: 'da-spacer' }),
-            React.createElement('button', { className: 'da-btn small', disabled: busy, onClick: () => void act({ type: 'wish-drop', id: wish.id }) }, '划掉'),
-          ))),
+      noteText === '' || editing
+        ? null
+        : React.createElement('div', { className: 'da-hint', style: { paddingLeft: '4px' } }, `备注：${noteText}`),
+      editing
+        ? React.createElement('div', { className: 'da-row', style: { gap: '8px', flexWrap: 'wrap' } },
+            React.createElement('input', {
+              className: 'da-input',
+              style: { flex: '1 1 260px' },
+              placeholder: '写点备注（留空保存即清空）…',
+              value: editingWishNote,
+              onChange: (event: React.ChangeEvent<HTMLInputElement>) => setEditingWishNote(event.target.value),
+              onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+                if (event.key === 'Enter') saveNote();
+                if (event.key === 'Escape') {
+                  setEditingWishId(null);
+                  setEditingWishNote('');
+                }
+              },
+            }),
+            React.createElement('button', { className: 'da-btn small primary', disabled: busy, onClick: saveNote }, '保存'),
+            React.createElement('button', {
+              className: 'da-btn small',
+              disabled: busy,
+              onClick: () => {
+                setEditingWishId(null);
+                setEditingWishNote('');
+              },
+            }, '取消'),
+          )
+        : null,
     );
+  };
+
+  const wishesTab = (): ReactElement => {
+    const openWishes = wishes.filter((wish) => wish.status !== 'fulfilled');
+    const fulfilledWishes = wishes
+      .filter((wish) => wish.status === 'fulfilled')
+      .slice()
+      .sort((a, b) => Date.parse(b.fulfilledAt ?? b.addedAt) - Date.parse(a.fulfilledAt ?? a.addedAt));
+
+    return React.createElement('div', { className: 'da-body' },
+      React.createElement('div', { className: 'da-sub' },
+        'dsh-aurabot-qq 的日记（local-diary）里许下的愿，不是待办：可能很久，也可能永远做不到。完成后点「已实现」会收进归档，不会直接丢掉；每条都能随时补备注。'),
+      React.createElement('div', { className: 'da-section' },
+        React.createElement('div', { className: 'da-section-head' },
+          React.createElement('span', { className: 'da-section-title' }, `未实现（${openWishes.length}）`),
+        ),
+        React.createElement('div', { className: 'da-row', style: { gap: '8px', flexWrap: 'wrap' } },
+          React.createElement('input', { className: 'da-input', style: { flex: '1 1 220px' }, placeholder: '她又许了个愿…', id: 'da-new-wish' }),
+          React.createElement('input', { className: 'da-input', style: { width: '150px' }, placeholder: '日记日期 2026-11-22', id: 'da-new-wish-day' }),
+          React.createElement('input', { className: 'da-input', style: { flex: '1 1 200px' }, placeholder: '原文路径（可选）', id: 'da-new-wish-src' }),
+          React.createElement('input', { className: 'da-input', style: { flex: '1 1 200px' }, placeholder: '备注（可选）', id: 'da-new-wish-note' }),
+          React.createElement('button', {
+            className: 'da-btn',
+            disabled: busy,
+            onClick: () => {
+              const read = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
+              const text = read('da-new-wish');
+              if (text === '') return;
+              const note = read('da-new-wish-note');
+              void act({
+                type: 'wish-create',
+                text,
+                day: read('da-new-wish-day'),
+                source: read('da-new-wish-src'),
+                ...(note === '' ? {} : { note }),
+              }).then(() => {
+                for (const id of ['da-new-wish', 'da-new-wish-day', 'da-new-wish-src', 'da-new-wish-note']) {
+                  const node = document.getElementById(id) as HTMLInputElement | null;
+                  if (node !== null) node.value = '';
+                }
+              });
+            },
+          }, '记下'),
+        ),
+        openWishes.length === 0
+          ? React.createElement('div', { className: 'da-empty' }, '目前没有未实现的愿望。')
+          : React.createElement('div', { className: 'da-list' }, ...openWishes.map((wish) => renderWishItem(wish, false))),
+      ),
+      React.createElement('div', { className: 'da-section' },
+        React.createElement('div', { className: 'da-section-head' },
+          React.createElement('span', { className: 'da-section-title' }, `已实现（${fulfilledWishes.length}）`),
+        ),
+        fulfilledWishes.length === 0
+          ? React.createElement('div', { className: 'da-empty' }, '还没有归档的已实现愿望。')
+          : React.createElement('div', { className: 'da-list' }, ...fulfilledWishes.map((wish) => renderWishItem(wish, true))),
+      ),
+    );
+  };
 
   const scheduleTab = (): ReactElement =>
     React.createElement('div', { className: 'da-body' },

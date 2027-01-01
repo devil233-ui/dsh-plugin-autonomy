@@ -293,9 +293,12 @@ export function apply(ctx: Context): void {
     config: () => config,
     state,
     scheduler,
-    // 愿望栏：她可以自己 list / drop（台账之外，不当待办）。
+    // 愿望栏：她可以自己 list / fulfill / note / reopen / drop（台账之外，不当待办）。
     wishes: {
       list: () => wishStore.list(),
+      fulfill: (id: string, note?: string) => wishStore.fulfill(id, note),
+      reopen: (id: string) => wishStore.reopen(id),
+      setNote: (id: string, note: string) => wishStore.setNote(id, note),
       drop: (id: string) => wishStore.drop(id),
     },
     now: () => Date.now(),
