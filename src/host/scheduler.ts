@@ -8,7 +8,9 @@
  * effect immediately and a missed timer cannot silently stop the plugin.
  */
 
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 
 import type { Intent } from '../core/intent.js';
 import { isOpen, isOverdue, isParked, recordHit, recordMiss } from '../core/intent.js';
@@ -52,9 +54,19 @@ export interface SchedulerDeps {
   recall?: (query: string) => Promise<string>;
   /** 她此刻的心情；只用来调制摆什么，不参与要不要醒。 */
   mood?: () => MoodReading | undefined;
+  /** sub2 唤醒遇到 429/503 等限流/配额错误时的即时钩子（默认触发 sub2-quota.py --watch）。 */
+  onQuotaError?: (errorText: string) => void;
 }
 
 const SWEEP_MS = 15_000;
+const QUOTA_WATCH_SCRIPT = '/root/DSH/bin/sub2-quota.py';
+const QUOTA_TRIGGER_DEBOUNCE_MS = 15_000;
+const QUOTA_ERROR_RE = /\b(?:429|503)\b|rate[_\s-]*limit|too many requests|quota|overloaded|temporarily unavailable/i;
+
+/** 判断唤醒失败原因是否属于配额/限流/上游过载错误。 */
+export function isQuotaOrUpstreamError(text: string): boolean {
+  return QUOTA_ERROR_RE.test(text);
+}
 
 /** How many scored intents the framing gets; the rest stay listed but unranked. */
 const MAX_RANKED = 3;
@@ -72,6 +84,7 @@ export class Scheduler {
   #started = false;
   #stopped = false;
   #windowsCache: { raw: string; windows: SleepWindow[] } | undefined;
+  #lastQuotaTriggerAt: number | undefined;
 
   constructor(deps: SchedulerDeps) {
     this.#deps = deps;
@@ -516,7 +529,36 @@ export class Scheduler {
         }
       });
     }
+    const quotaErr =
+      outcome.status === 'ok'
+        ? outcome.observation?.turnError
+        : outcome.status === 'error'
+          ? outcome.error
+          : undefined;
+    this.#maybeTriggerQuotaWatch(config, quotaErr, finishedAt);
     this.#deps.onChange?.();
     return outcome;
+  }
+
+  #maybeTriggerQuotaWatch(config: AutonomyConfig, errText: string | undefined, now: number): void {
+    if (!config.enabled || !config.wakeModel.startsWith('sub2/') || errText === undefined) return;
+    if (!isQuotaOrUpstreamError(errText)) return;
+    if (this.#lastQuotaTriggerAt !== undefined && now - this.#lastQuotaTriggerAt < QUOTA_TRIGGER_DEBOUNCE_MS) return;
+    this.#lastQuotaTriggerAt = now;
+    try {
+      if (this.#deps.onQuotaError !== undefined) {
+        this.#deps.onQuotaError(errText);
+        return;
+      }
+      if (!existsSync(QUOTA_WATCH_SCRIPT)) return;
+      const child = spawn('/usr/bin/python3', [QUOTA_WATCH_SCRIPT, '--watch'], {
+        stdio: 'ignore',
+        detached: true,
+      });
+      child.unref();
+      this.#deps.logger.info?.(`dsh-autonomy: triggered sub2-quota watch immediately (${errText.slice(0, 120)})`);
+    } catch (error) {
+      this.#deps.logger.warn(`dsh-autonomy: failed to trigger sub2-quota watch (${String(error)})`);
+    }
   }
 }
